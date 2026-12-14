@@ -1,9 +1,16 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { writeServiceWorker } from "./server/service-worker-build";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: "offline-classroom-cache",
+    apply: "build",
+    async writeBundle(options, bundle) {
+      await writeServiceWorker(options.dir!, Object.keys(bundle));
+    },
+  }],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),

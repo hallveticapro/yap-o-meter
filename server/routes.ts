@@ -1,12 +1,12 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export function registerRoutes(app: Express): void {
   app.get("/api/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     res.json({ status: "ok" });
   });
-
-  const httpServer = createServer(app);
-
-  return httpServer;
+  app.use("/api", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(404).json({ message: "API route not found" });
+  });
 }
