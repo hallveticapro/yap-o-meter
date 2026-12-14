@@ -78,7 +78,7 @@ export default function VoiceMeter() {
           muted={muted}
           isPaused={mic.isPaused}
           calibrating={mic.isCalibrating}
-          reviewing={review !== null}
+          adjusting={review !== null || settingsTab !== null}
           onStart={start}
           onStop={stop}
           onSettings={setSettingsTab}

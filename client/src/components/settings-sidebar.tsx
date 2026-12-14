@@ -204,7 +204,7 @@ export default function SettingsSidebar({
             <h3>Audio alerts</h3>
             <Toggle title="Play a sound over the limit" checked={settings.enableAlerts}
               onChange={(enableAlerts) => onChange({ enableAlerts, preset: "custom" })} />
-            <p>A sound plays once after the room stays over the limit. Brief noises won’t trigger it.</p>
+            <p>A sound plays once when the room stays over the limit. Brief noises don’t trigger it. Automatic alerts pause while settings are open.</p>
             <div className="sound-choices">
               {Object.entries(ALERT_NAMES).map(([sound, name]) => (
                 <button key={sound} className="choice sound-choice" aria-pressed={sound === settings.alertSound}

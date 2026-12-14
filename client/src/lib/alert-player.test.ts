@@ -62,15 +62,39 @@ describe("classroom cues", () => {
     const player = createAlertPlayer(context as unknown as AudioContext);
     const ended = vi.fn();
     expect(await player.play("chime", 40, ended)).toBe(true);
+    const earlierEnd = sources[0].onended;
     expect(await player.play("chime", 75, ended)).toBe(true);
     expect(context.resume).toHaveBeenCalledTimes(1);
     expect(context.createBuffer).toHaveBeenCalledTimes(1);
     expect(context.createGain.mock.results[1].value.gain.value).toBe(0.75);
     expect(sources[0].stop).toHaveBeenCalledOnce();
-    sources[0].onended();
+    earlierEnd();
     expect(ended).not.toHaveBeenCalled();
     sources[1].onended();
     expect(sources[1].disconnect).toHaveBeenCalledOnce();
     expect(ended).toHaveBeenCalledOnce();
+  });
+
+  it.each(["start", "stop"])("releases connected nodes even when the audio device fails during %s", async (failure) => {
+    const source = {
+      connect: vi.fn(), disconnect: vi.fn(),
+      start: vi.fn(() => { if (failure === "start") throw new Error("Device disconnected"); }),
+      stop: vi.fn(() => { if (failure === "stop") throw new Error("Context closed"); }),
+      onended: null as (() => void) | null,
+    };
+    const output = { gain: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() };
+    const context = {
+      sampleRate: 48000, state: "running", destination: {},
+      createBuffer: (_channels: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
+      createBufferSource: () => source,
+      createGain: () => output,
+    };
+    const ended = vi.fn();
+    const player = createAlertPlayer(context as unknown as AudioContext);
+    expect(await player.play("ding", 50, ended)).toBe(failure !== "start");
+    expect(() => { player.stop(); player.stop(); }).not.toThrow();
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    expect(output.disconnect).toHaveBeenCalledOnce();
+    expect(ended).not.toHaveBeenCalled();
   });
 });

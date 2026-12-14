@@ -17,7 +17,7 @@ interface StatusPanelProps {
   muted: boolean;
   isPaused: boolean;
   calibrating: boolean;
-  reviewing: boolean;
+  adjusting: boolean;
   onPause: () => void;
   onSettings: (tab: number) => void;
   onStart: () => void;
@@ -44,7 +44,7 @@ function VolumeHistory({ values }: { values: number[] }) {
 }
 
 export default function StatusPanel({
-  demo, volume, settings, reducedMotion, muted, isPaused, calibrating, reviewing,
+  demo, volume, settings, reducedMotion, muted, isPaused, calibrating, adjusting,
   onPause, onSettings, onStart, onStop, onMute, onCalibrate, onCue,
 }: StatusPanelProps) {
   const [demoLevel, setDemoLevel] = useState(43);
@@ -55,7 +55,7 @@ export default function StatusPanel({
   const { threshold, theme, showThreshold, showHistory } = settings;
   const { history, overLimit } = useMeterFeedback({
     level, threshold, onCue, showHistory: showHistory && !demo,
-    suspended: paused || calibrating || reviewing,
+    suspended: paused || calibrating || adjusting,
   });
   const activity = CLASSROOM_PRESETS.find((item) => item.id === settings.preset)?.name ?? "Custom";
   const warning = !paused && !calibrating && (overLimit || level > threshold);

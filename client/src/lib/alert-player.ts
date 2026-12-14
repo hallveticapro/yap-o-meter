@@ -68,19 +68,37 @@ export function renderAlert(sound: AlertSound, sampleRate: number) {
 
 export function createAlertPlayer(context: AudioContext) {
   const buffers = new Map<AlertSound, AudioBuffer>();
-  let source: AudioBufferSourceNode | null = null;
+  let playback: { source: AudioBufferSourceNode; release: () => void } | null = null;
   let generation = 0;
 
   function stop() {
     generation++;
-    source?.stop();
-    source = null;
+    const current = playback;
+    playback = null;
+    if (!current) return;
+    current.source.onended = null;
+    try {
+      current.source.stop();
+    } catch {
+      return;
+    } finally {
+      current.release();
+    }
   }
 
   async function play(sound: AlertSound, volume: number, onEnd?: () => void) {
     stop();
     if (!Number.isFinite(volume) || volume <= 0 || context.state === "closed") return false;
     const request = generation;
+    let next: AudioBufferSourceNode | null = null;
+    let output: GainNode | null = null;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      next?.disconnect();
+      output?.disconnect();
+    };
     try {
       if (context.state === "suspended") await context.resume();
       if (request !== generation || context.state !== "running") return false;
@@ -93,24 +111,25 @@ export function createAlertPlayer(context: AudioContext) {
         buffers.set(sound, buffer);
       }
 
-      const next = context.createBufferSource();
-      const output = context.createGain();
+      next = context.createBufferSource();
+      output = context.createGain();
       next.buffer = buffer;
       output.gain.value = Math.min(volume, 100) / 100;
       next.connect(output);
       output.connect(context.destination);
       next.onended = () => {
-        next.disconnect();
-        output.disconnect();
-        if (source === next) {
-          source = null;
+        release();
+        if (playback?.source === next) {
+          playback = null;
           onEnd?.();
         }
       };
+      playback = { source: next, release };
       next.start();
-      source = next;
       return true;
     } catch {
+      if (playback?.source === next) playback = null;
+      release();
       return false;
     }
   }
