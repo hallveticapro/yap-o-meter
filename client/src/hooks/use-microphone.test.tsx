@@ -261,8 +261,8 @@ describe("useMicrophone", () => {
     expect(capture.track.stop).not.toHaveBeenCalled();
   });
 
-  it("releases the primed context when permission is denied", async () => {
-    getUserMedia.mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+  it.each(["NotAllowedError", "SecurityError"])("releases the primed context on %s", async (name) => {
+    getUserMedia.mockRejectedValue(new DOMException("Denied", name));
     const { result } = renderHook(() => useMicrophone());
     await act(async () => { expect(await result.current.requestPermission()).toBe(false); });
     expect(MockAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
@@ -300,6 +300,78 @@ describe("useMicrophone", () => {
     await act(async () => { expect(await result.current.requestPermission()).toBe(false); });
     expect(result.current.status).toBe("unsupported");
     expect(MockAudioContext.instances).toHaveLength(0);
+  });
+
+  it("lets the teacher take time to grant access but releases the mic if audio never starts", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const permission = deferred<MediaStream>();
+    getUserMedia.mockReturnValueOnce(permission.promise);
+    const audio = deferred<void>();
+    const context = new MockAudioContext();
+    context.state = "suspended";
+    context.resume.mockReturnValue(audio.promise);
+    vi.stubGlobal("AudioContext", vi.fn(function () { return context; }));
+    const { result } = renderHook(() => useMicrophone());
+    let start!: Promise<boolean>;
+    act(() => { start = result.current.requestPermission(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(result.current.status).toBe("starting");
+    await act(async () => { permission.resolve(capture.stream); });
+    expect(result.current.status).toBe("connecting");
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current.status).toBe("error");
+    expect(await start).toBe(false);
+    expect(capture.track.stop).toHaveBeenCalledOnce();
+    expect(context.close).toHaveBeenCalledOnce();
+    await act(async () => { audio.resolve(); });
+    expect(result.current.status).toBe("error");
+    expect(frames.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("releases the mic if audio cannot resume after a background interruption", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { result } = renderHook(() => useMicrophone());
+    await act(async () => { await result.current.requestPermission(); });
+    const context = MockAudioContext.instances[0];
+    await act(async () => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      context.state = "suspended";
+      context.resume.mockReturnValue(deferred<void>().promise);
+      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(result.current.status).toBe("error");
+    expect(capture.track.stop).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ignores a previous resume attempt after the tab changes visibility again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { result } = renderHook(() => useMicrophone());
+    await act(async () => { await result.current.requestPermission(); });
+    const context = MockAudioContext.instances[0];
+    const pending = deferred<void>();
+    const visibility = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    await act(async () => {
+      visibility(true);
+      context.state = "suspended";
+      context.resume.mockReturnValueOnce(pending.promise);
+      visibility(false);
+      visibility(true);
+      visibility(false);
+      pending.reject(new Error("stale"));
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(result.current.status).toBe("active");
+    expect(frames.size).toBe(1);
+    expect(capture.track.stop).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each(["ended", "mute"])("ends capture when the track reports %s", async (event) => {

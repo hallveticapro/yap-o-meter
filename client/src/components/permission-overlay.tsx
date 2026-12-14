@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CircleHelp, Mic, MicOff, Monitor, Play, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import type { MicrophoneError } from "@/hooks/use-microphone";
+import type { MicrophoneError, MicrophoneStatus } from "@/hooks/use-microphone";
 import meadow from "@/assets/meadow.webp";
 import meadowTall from "@/assets/meadow-tall.webp";
 import Brand from "./brand";
@@ -11,7 +11,7 @@ interface PermissionOverlayProps {
   onCancel: () => void;
   onDemo: () => void;
   onSettings: () => void;
-  status: string;
+  status: MicrophoneStatus;
   error: MicrophoneError | null;
 }
 
@@ -24,7 +24,7 @@ export default function PermissionOverlay({
   error,
 }: PermissionOverlayProps) {
   const [helpOpen, setHelpOpen] = useState(false);
-  const starting = status === "starting";
+  const starting = status === "starting" || status === "connecting";
 
   return (
     <main className="welcome">
@@ -51,7 +51,9 @@ export default function PermissionOverlay({
         )}
         {starting ? (
           <div className="start-pending">
-            <p role="status">Allow microphone access in your browser to begin.</p>
+            <p role="status">{status === "connecting"
+              ? "Microphone on. Starting the meter…"
+              : "Allow microphone access in your browser to begin."}</p>
             <button className="action secondary" onClick={onCancel}>Cancel</button>
           </div>
         ) : (

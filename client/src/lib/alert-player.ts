@@ -1,4 +1,5 @@
 import type { AlertSound } from "./voice-meter-settings";
+import { startAudio } from "./audio-startup";
 
 export const ALERT_NAMES = {
   shush: "Soft shush",
@@ -70,9 +71,12 @@ export function createAlertPlayer(context: AudioContext) {
   const buffers = new Map<AlertSound, AudioBuffer>();
   let playback: { source: AudioBufferSourceNode; release: () => void } | null = null;
   let generation = 0;
+  let startup: ReturnType<typeof startAudio> | null = null;
 
   function stop() {
     generation++;
+    startup?.cancel();
+    startup = null;
     const current = playback;
     playback = null;
     if (!current) return;
@@ -100,7 +104,12 @@ export function createAlertPlayer(context: AudioContext) {
       output?.disconnect();
     };
     try {
-      if (context.state === "suspended") await context.resume();
+      if (context.state === "suspended") {
+        startup = startAudio(context);
+        startup.watch();
+        await startup.ready;
+        if (request === generation) startup = null;
+      }
       if (request !== generation || context.state !== "running") return false;
 
       let buffer = buffers.get(sound);

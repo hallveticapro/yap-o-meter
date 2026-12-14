@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAlertPlayer } from "@/lib/alert-player";
+import { audioContextConstructor } from "@/lib/audio-startup";
 import type { VoiceMeterSettings } from "@/lib/voice-meter-settings";
 
 export function useSoundCues(
@@ -63,9 +64,8 @@ export function useSoundCues(
       let context: AudioContext | null = null;
       let player = livePlayer;
       if (!player) {
-        const Audio = window.AudioContext || (window as typeof window & {
-          webkitAudioContext?: typeof AudioContext;
-        }).webkitAudioContext;
+        const Audio = audioContextConstructor();
+        if (!Audio) throw new Error("Web Audio is unavailable");
         context = new Audio();
         player = createAlertPlayer(context);
       }

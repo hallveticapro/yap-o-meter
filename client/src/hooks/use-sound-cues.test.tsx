@@ -41,7 +41,21 @@ describe("teacher sound controls", () => {
     vi.stubGlobal("AudioContext", AudioContextMock);
     vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it("closes a stalled preview and tells the teacher that sound is unavailable", async () => {
+    vi.useFakeTimers();
+    const context = new AudioContextMock();
+    context.state = "suspended";
+    context.resume.mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal("AudioContext", vi.fn(function () { return context; }));
+    const { result } = setup();
+    act(() => { void result.current.previewCue(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current.soundError).toBe(true);
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it("lets a manual preview finish before accepting another automatic cue", async () => {
     const context = new AudioContextMock();

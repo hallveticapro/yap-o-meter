@@ -1,24 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { calculateVolumeLevel } from "@/lib/audio-level";
+import { audioContextConstructor, startAudio } from "@/lib/audio-startup";
 import {
   type CalibrationSuggestion,
   recommendCalibrationSettings,
 } from "@/lib/voice-meter-settings";
 
-type MicrophoneStatus =
+export type MicrophoneStatus =
   | "idle"
   | "starting"
+  | "connecting"
   | "active"
   | "visuals-paused"
   | "stopped"
   | "denied"
   | "unsupported"
   | "error";
-
-type WindowWithWebkitAudioContext = Window &
-  typeof globalThis & {
-    webkitAudioContext?: typeof AudioContext;
-  };
 
 export interface MicrophoneError {
   title: string;
@@ -33,6 +30,7 @@ interface Calibration {
 
 interface MicrophoneSession {
   context: AudioContext;
+  startup: ReturnType<typeof startAudio> | null;
   stream: MediaStream | null;
   analyser: AnalyserNode | null;
   source: MediaStreamAudioSourceNode | null;
@@ -47,10 +45,11 @@ interface MicrophoneSession {
   closing: Promise<void> | null;
 }
 
-function getMicrophoneError(error: unknown): MicrophoneError {
+function getMicrophoneError(error: unknown): MicrophoneError & { status: "denied" | "error" } {
   if (error instanceof DOMException) {
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
       return {
+        status: "denied",
         title: "Microphone access is blocked",
         message:
           "Allow microphone access in your browser or device settings, then try starting the meter again.",
@@ -58,18 +57,28 @@ function getMicrophoneError(error: unknown): MicrophoneError {
     }
     if (error.name === "NotFoundError") {
       return {
+        status: "error",
         title: "No microphone was found",
         message: "Connect or select a microphone, then try starting the meter again.",
       };
     }
     if (error.name === "NotReadableError" || error.name === "AbortError") {
       return {
+        status: "error",
         title: "Microphone is unavailable",
         message: "Another app or device may be using the microphone. Check it, then start again.",
       };
     }
+    if (error.name === "TimeoutError") {
+      return {
+        status: "error",
+        title: "Audio could not start",
+        message: "The microphone is off. Check your device’s audio settings and try again.",
+      };
+    }
   }
   return {
+    status: "error",
     title: "Microphone could not start",
     message: "Check your microphone and browser permissions, then start again over HTTPS.",
   };
@@ -105,6 +114,8 @@ function disposeSession(session: MicrophoneSession): Promise<void> {
   session.disposed = true;
   session.cancelStart?.();
   session.cancelStart = null;
+  session.startup?.cancel();
+  session.startup = null;
   cancelFrame(session);
   cancelCalibration(session);
   session.removeListeners.forEach((remove) => remove());
@@ -192,8 +203,7 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     const existing = sessionRef.current;
     if (existing) return existing.start ?? Promise.resolve(existing.active);
     if (!mountedRef.current) return Promise.resolve(false);
-    const AudioContextConstructor = window.AudioContext ||
-      (window as WindowWithWebkitAudioContext).webkitAudioContext;
+    const AudioContextConstructor = audioContextConstructor();
     if (!navigator.mediaDevices?.getUserMedia || !AudioContextConstructor) {
       setStatus("unsupported");
       setPermissionError({
@@ -207,7 +217,7 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     try {
       const context = new AudioContextConstructor();
       session = {
-        context, stream: null, analyser: null, source: null, frame: null,
+        context, startup: null, stream: null, analyser: null, source: null, frame: null,
         calibration: null, removeListeners: [], paused: false, active: false,
         disposed: false, start: null, cancelStart: null, closing: null,
       };
@@ -217,7 +227,8 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
       const cancelled = new Promise<false>((resolve) => {
         session.cancelStart = () => resolve(false);
       });
-      const resumed = context.state === "suspended" ? context.resume() : Promise.resolve();
+      const startup = startAudio(context);
+      session.startup = startup;
       let permission: Promise<MediaStream>;
       try {
         permission = navigator.mediaDevices.getUserMedia({ audio: true });
@@ -230,10 +241,13 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
           return null;
         }
         session.stream = stream;
+        if (context.state !== "running") setStatus("connecting");
+        startup.watch();
         return stream;
       });
-      const ready = Promise.all([capture, resumed]).then(([stream]) => {
+      const ready = Promise.all([capture, startup.ready]).then(([stream]) => {
         if (!stream || sessionRef.current !== session || session.disposed) return false;
+        session.startup = null;
         if (context.state !== "running") throw new Error("Audio context is not running");
         const tracks = stream.getAudioTracks();
         if (!tracks.length || tracks.some((track) => track.readyState === "ended" || track.muted)) {
@@ -272,7 +286,7 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
       }).catch((error: unknown) => {
         if (sessionRef.current === session) {
           const normalized = getMicrophoneError(error);
-          void endSession(normalized.title.includes("blocked") ? "denied" : "error", normalized);
+          void endSession(normalized.status, normalized);
         }
         return false;
       });
@@ -280,7 +294,7 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
       return session.start;
     } catch (error) {
       const normalized = getMicrophoneError(error);
-      void endSession("error", normalized);
+      void endSession(normalized.status, normalized);
       return Promise.resolve(false);
     }
   }, [endSession, startMonitoring]);
@@ -341,6 +355,8 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     const handleVisibilityChange = () => {
       const session = sessionRef.current;
       if (!session?.active) return;
+      session.startup?.cancel();
+      session.startup = null;
       cancelCalibration(session);
       setIsCalibrating(false);
       setVolumeLevel(0);
@@ -349,13 +365,19 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
         return;
       }
       const resume = async () => {
+        let startup: ReturnType<typeof startAudio> | null = null;
         try {
-          if (session.context.state === "suspended") await session.context.resume();
-          if (sessionRef.current !== session) return;
+          if (session.context.state === "suspended") {
+            startup = session.startup = startAudio(session.context);
+            startup.watch();
+            await startup.ready;
+          }
+          if (sessionRef.current !== session || session.startup !== startup) return;
           if (session.context.state !== "running") throw new Error("Audio was interrupted");
+          session.startup = null;
           if (!session.paused) startMonitoring(session);
         } catch {
-          if (sessionRef.current === session) {
+          if (sessionRef.current === session && session.startup === startup) {
             void endSession("error", {
               title: "Microphone was interrupted",
               message: "The browser paused audio. Start the microphone again.",
