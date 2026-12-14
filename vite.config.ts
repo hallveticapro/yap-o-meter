@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
-import { writeServiceWorker } from "./server/service-worker-build";
+import { writeServiceWorker } from "./server/service-worker-build.ts";
 
 export default defineConfig({
   plugins: [react(), {

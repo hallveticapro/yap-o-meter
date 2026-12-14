@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./settings.css";
+import "./meter.css";
 
 createRoot(document.getElementById("root")!).render(<App />);
 

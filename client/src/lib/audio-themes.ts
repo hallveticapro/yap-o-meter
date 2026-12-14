@@ -1,635 +1,110 @@
-export interface Theme {
-  init(width: number, height: number): void;
-  update(volumeLevel: number, threshold?: number): void;
-  draw(): void;
-  resize(width: number, height: number): void;
-  updateCallback(callback?: () => void): void;
-  dispose(): void;
-  explode(mouseX: number, mouseY: number): void;
-}
+import { clamp } from "./voice-meter-settings";
 
-interface Ball {
+interface Particle {
   x: number;
   y: number;
+  radius: number;
   vx: number;
   vy: number;
-  size: number;
-  baseSize: number;
-  color: string;
-  crossedThreshold: boolean;
+  delay: number;
+  scale: number;
+  tilt: number;
+  sprite: number;
 }
 
-interface Emojiface {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  baseSize: number;
-  crossedThreshold: boolean;
-  emoji: string;
-}
-
-// Base class for all emoji themes with shared physics
-abstract class BaseEmojiTheme implements Theme {
-  protected ctx: CanvasRenderingContext2D;
-  protected faces: Emojiface[] = [];
-  protected width = 0;
-  protected height = 0;
-  protected volumeLevel = 0;
-  protected onThresholdCrossed?: () => void;
-  private emojiCache: Map<string, HTMLCanvasElement> = new Map();
-
-  constructor(ctx: CanvasRenderingContext2D, onThresholdCrossed?: () => void) {
-    this.ctx = ctx;
-    this.onThresholdCrossed = onThresholdCrossed;
-  }
-
-  // Abstract method for each theme to provide their emoji list
-  protected abstract getEmojis(): string[];
-
-  // Optional method for themes to draw custom backgrounds
-  protected drawBackground(): void {
-    // Default: no background
-  }
-
-  // Pre-render emoji to offscreen canvas for caching
-  private getCachedEmoji(emoji: string, size: number): HTMLCanvasElement {
-    const key = `${emoji}_${Math.round(size)}`;
-    
-    if (!this.emojiCache.has(key)) {
-      const canvas = document.createElement('canvas');
-      const padding = 4;
-      canvas.width = size + padding * 2;
-      canvas.height = size + padding * 2;
-      const ctx = canvas.getContext('2d')!;
-      
-      ctx.font = `${size}px Arial`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(emoji, canvas.width / 2, canvas.height / 2);
-      
-      this.emojiCache.set(key, canvas);
-    }
-    
-    return this.emojiCache.get(key)!;
-  }
-
-  init(width: number, height: number): void {
-    this.width = width;
-    this.height = height;
-    this.faces = [];
-
-    const emojis = this.getEmojis();
-    for (let i = 0; i < 120; i++) {
-      const baseSize = Math.random() * 30 + 30; // Dynamic size from 30-60px
-      const x = Math.random() * (width - baseSize) + baseSize / 2;
-      this.faces.push({
-        x: x,
-        y: Math.random() * (height * 0.6) + baseSize / 2,
-        vx: (Math.random() - 0.5) * 2,
-        vy: Math.random() * 2,
-        size: baseSize,
-        baseSize: baseSize,
-        emoji: emojis[Math.floor(Math.random() * emojis.length)],
-        crossedThreshold: false,
-
-      });
-    }
-  }
-
-  update(volumeLevel: number, threshold: number = 70): void {
-    this.volumeLevel = volumeLevel;
-    const thresholdY = (this.height * (100 - threshold)) / 100;
-
-    for (const face of this.faces) {
-      const prevY = face.y;
-      face.x += face.vx;
-      face.y += face.vy;
-
-      if (prevY >= thresholdY && face.y < thresholdY && !face.crossedThreshold) {
-        face.crossedThreshold = true;
-        if (this.onThresholdCrossed) this.onThresholdCrossed();
-      } else if (face.y >= thresholdY && face.vy >= 0) {
-        // Only reset threshold flag when moving down naturally (not from explosion)
-        face.crossedThreshold = false;
-      }
-
-      if (face.x - face.size/2 < 0 || face.x + face.size/2 > this.width) {
-        face.vx *= -0.8;
-        face.x = Math.max(face.size/2, Math.min(this.width - face.size/2, face.x));
-      }
-
-      const floorY = this.height - face.size/2;
-      if (face.y >= floorY) {
-        face.y = floorY;
-        if (volumeLevel > 5 && Math.random() < 0.15) {
-          const maxBounceVelocity = Math.sqrt(2 * 0.6 * this.height);
-          face.vy = -(volumeLevel / 100) * maxBounceVelocity;
-        } else {
-          face.vy = 0;
-        }
-        if (Math.abs(face.vx) < 1) {
-          face.vx += (Math.random() - 0.5) * 2;
-        }
-      } else {
-        face.vy += 0.6;
-      }
-
-      if (face.y - face.size/2 < 0) {
-        face.vy = Math.abs(face.vy) * 0.8;
-        face.y = face.size/2;
-      }
-
-      face.vx *= 0.99;
-      face.vy *= 0.995;
-      face.size = face.baseSize;
-
-      if (volumeLevel > 20) {
-        face.vx += (Math.random() - 0.5) * (volumeLevel / 150);
-      }
-    }
-  }
-
-  draw(): void {
-    // Draw background first (if theme provides one)
-    this.drawBackground();
-    
-    // Use cached emoji images for performance with dynamic sizing
-    for (const face of this.faces) {
-      const cachedEmoji = this.getCachedEmoji(face.emoji, face.size);
-      // Draw centered at particle position
-      this.ctx.drawImage(
-        cachedEmoji, 
-        face.x - face.size / 2 - 2, 
-        face.y - face.size / 2 - 2
-      );
-    }
-  }
-
-  resize(width: number, height: number): void {
-    const oldWidth = this.width;
-    this.width = width;
-    this.height = height;
-    if (oldWidth === 0 || Math.abs(width - oldWidth) > 100) {
-      for (let i = 0; i < this.faces.length; i++) {
-        const face = this.faces[i];
-        face.x = Math.random() * (this.width - face.baseSize) + face.baseSize / 2;
-        face.y = Math.min(face.y, this.height - face.baseSize / 2);
-      }
-    }
-  }
-
-  explode(mouseX: number, mouseY: number): void {
-    for (const face of this.faces) {
-      const dx = face.x - mouseX;
-      const dy = face.y - mouseY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      
-      if (distance < 200) { // Explosion radius
-        const force = Math.max(0, (200 - distance) / 200) * 20; // Force decreases with distance
-        const angle = Math.atan2(dy, dx);
-        face.vx += Math.cos(angle) * force;
-        face.vy += Math.sin(angle) * force - 8; // Add upward force to launch into air
-        face.crossedThreshold = true; // Prevent alerts during explosion
-      }
-    }
-  }
-
-  updateCallback(callback?: () => void): void {
-    this.onThresholdCrossed = callback;
-  }
-
-  dispose(): void {
-    this.faces = [];
-    this.emojiCache.clear();
-  }
-}
-
-// Bouncing Balls Theme
-export class BouncingBallsTheme implements Theme {
-  private ctx: CanvasRenderingContext2D;
-  private balls: Ball[] = [];
+export class ParticleField {
+  readonly particles: Particle[] = [];
   private width = 0;
   private height = 0;
-  private onThresholdCrossed?: () => void;
 
-  constructor(ctx: CanvasRenderingContext2D, onThresholdCrossed?: () => void) {
-    this.ctx = ctx;
-    this.onThresholdCrossed = onThresholdCrossed;
-  }
+  resize(width: number, height: number) {
+    if (width <= 0 || height <= 0) return;
+    const diameter = Math.min(116, width / 6, height * 0.37);
+    const count = clamp(Math.round(1.6 * width / diameter), 7, 42);
+    const spacing = width / count;
 
-  init(width: number, height: number): void {
+    this.particles.length = Math.min(count, this.particles.length);
+    while (this.particles.length < count) {
+      const index = this.particles.length;
+      this.particles.push({
+        x: 0, y: 0, radius: 0, vx: 0, vy: 0,
+        delay: index * 0.11 % 0.52,
+        scale: 0.56 + Math.random() * 0.44,
+        tilt: (Math.random() - 0.5) * 0.55,
+        sprite: index % 6,
+      });
+    }
+    for (const [index, item] of this.particles.entries()) {
+      const radius = diameter * item.scale / 2;
+      const initial = item.radius === 0;
+      const x = initial ? (index + 0.5) * spacing : item.x * width / this.width;
+      const fromFloor = initial ? 0 : (this.height - item.y - item.radius) / this.height;
+      item.x = clamp(x, radius, width - radius);
+      item.y = clamp(height - radius - fromFloor * height, radius, height - radius);
+      item.radius = radius;
+      if (!initial) {
+        item.vy *= height / this.height;
+        item.vx *= width / this.width;
+      }
+    }
     this.width = width;
     this.height = height;
-    this.balls = [];
-
-    for (let i = 0; i < 120; i++) {
-      const baseSize = Math.random() * 35 + 25; // Larger sizes to match emojis (25-60px)
-      const x = Math.random() * (width - baseSize) + baseSize / 2;
-      const hue = Math.random() * 360;
-      this.balls.push({
-        x: x,
-        y: Math.random() * (height * 0.6) + baseSize / 2,
-        vx: (Math.random() - 0.5) * 2,
-        vy: Math.random() * 2,
-        size: baseSize,
-        baseSize: baseSize,
-        color: `hsl(${hue}, 70%, 60%)`,
-        crossedThreshold: false,
-      });
-    }
   }
 
-  update(volumeLevel: number, threshold: number = 70): void {
-    const thresholdY = (this.height * (100 - threshold)) / 100;
-
-    for (const ball of this.balls) {
-      const prevY = ball.y;
-      ball.x += ball.vx;
-      ball.y += ball.vy;
-
-      if (prevY >= thresholdY && ball.y < thresholdY && !ball.crossedThreshold) {
-        ball.crossedThreshold = true;
-        if (this.onThresholdCrossed) this.onThresholdCrossed();
-      } else if (ball.y >= thresholdY && ball.vy >= 0) {
-        // Only reset threshold flag when moving down naturally (not from explosion)
-        ball.crossedThreshold = false;
+  step(level: number, elapsed: number) {
+    const dt = clamp(elapsed, 0, 0.075);
+    const gravity = 3.6 * this.height;
+    const spacing = this.width / this.particles.length;
+    const bouncing = level > 3;
+    let moving = bouncing;
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      const floor = this.height - p.radius;
+      const home = clamp((i + 0.5) * spacing, p.radius, this.width - p.radius);
+      const acceleration = (home - p.x) * 4 - p.vx * 2.9;
+      p.vx += acceleration * dt;
+      p.x += p.vx * dt;
+      if (p.x < p.radius || p.x > this.width - p.radius) {
+        p.x = clamp(p.x, p.radius, this.width - p.radius);
+        p.vx *= -0.6;
       }
 
-      if (ball.x - ball.size/2 < 0 || ball.x + ball.size/2 > this.width) {
-        ball.vx *= -0.8;
-        ball.x = Math.max(ball.size/2, Math.min(this.width - ball.size/2, ball.x));
-      }
-
-      const floorY = this.height - ball.size/2;
-      if (ball.y >= floorY) {
-        ball.y = floorY;
-        if (volumeLevel > 5 && Math.random() < 0.15) {
-          const maxBounceVelocity = Math.sqrt(2 * 0.6 * this.height);
-          ball.vy = -(volumeLevel / 100) * maxBounceVelocity;
-        } else {
-          ball.vy = 0;
+      if (p.y >= floor && p.vy >= 0) {
+        p.delay -= dt;
+        if (bouncing && p.delay <= 0) {
+          const lift = (this.height - 2 * p.radius) * (level / 100) * (0.68 + Math.random() * 0.32);
+          p.vy = -Math.sqrt(2 * gravity * lift);
+          p.vx += (Math.random() - 0.5) * spacing * 1.25;
         }
-        if (Math.abs(ball.vx) < 1) {
-          ball.vx += (Math.random() - 0.5) * 2;
+      }
+      if (p.y < floor || p.vy < 0) {
+        p.y += p.vy * dt + 0.5 * gravity * dt * dt;
+        p.vy += gravity * dt;
+        if (p.y >= floor) {
+          p.y = floor;
+          p.vy = 0;
+          p.delay = Math.random() * 0.22;
+        } else if (p.y <= p.radius) {
+          p.y = p.radius;
+          p.vy = Math.abs(p.vy) * 0.5;
         }
-      } else {
-        ball.vy += 0.6;
       }
-
-      if (ball.y - ball.size/2 < 0) {
-        ball.vy = Math.abs(ball.vy) * 0.8;
-        ball.y = ball.size/2;
-      }
-
-      ball.vx *= 0.99;
-      ball.vy *= 0.995;
-      ball.size = ball.baseSize + Math.sin(Date.now() * 0.01 + ball.x * 0.01) * 3;
-
-      if (volumeLevel > 20) {
-        ball.vx += (Math.random() - 0.5) * (volumeLevel / 150);
-      }
+      if (p.y < floor || Math.abs(p.vx) > 0.5 || Math.abs(home - p.x) > 0.5) moving = true;
     }
+    return moving;
   }
 
-  draw(): void {
-    for (const ball of this.balls) {
-      this.ctx.beginPath();
-      this.ctx.arc(ball.x, ball.y, ball.size/2, 0, Math.PI * 2);
-      this.ctx.fillStyle = ball.color;
-      this.ctx.fill();
+  burst(x: number, y: number) {
+    const range = Math.min(this.width * 0.55, 340);
+    const impulse = this.height * 2.5;
+    for (const p of this.particles) {
+      const dx = p.x - x;
+      const distance = Math.hypot(dx, (p.y - y) * 0.3);
+      const strength = Math.max(0, 1 - distance / range);
+      if (strength === 0) continue;
+      p.vx += Math.sign(dx) * strength * range * 2;
+      p.vy = -impulse * (0.5 + strength * 0.5);
+      p.delay = 0;
     }
-  }
-
-  resize(width: number, height: number): void {
-    const oldWidth = this.width;
-    this.width = width;
-    this.height = height;
-    if (oldWidth === 0 || Math.abs(width - oldWidth) > 100) {
-      for (let i = 0; i < this.balls.length; i++) {
-        const ball = this.balls[i];
-        ball.x = Math.random() * (this.width - ball.baseSize) + ball.baseSize / 2;
-        ball.y = Math.min(ball.y, this.height - ball.baseSize / 2);
-      }
-    }
-  }
-
-  explode(mouseX: number, mouseY: number): void {
-    for (const ball of this.balls) {
-      const dx = ball.x - mouseX;
-      const dy = ball.y - mouseY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      
-      if (distance < 200) { // Explosion radius
-        const force = Math.max(0, (200 - distance) / 200) * 20; // Force decreases with distance
-        const angle = Math.atan2(dy, dx);
-        ball.vx += Math.cos(angle) * force;
-        ball.vy += Math.sin(angle) * force - 8; // Add upward force to launch into air
-        ball.crossedThreshold = true; // Prevent alerts during explosion
-      }
-    }
-  }
-
-  updateCallback(callback?: () => void): void {
-    this.onThresholdCrossed = callback;
-  }
-
-  dispose(): void {
-    this.balls = [];
-  }
-}
-
-// Stars Theme - using simple text characters for performance
-export class StarsTheme extends BaseEmojiTheme {
-  private backgroundStars: Array<{x: number, y: number, size: number, opacity: number}> = [];
-  private nebula: Array<{x: number, y: number, radius: number, opacity: number, color: string}> = [];
-  private planets: Array<{x: number, y: number, radius: number, color: string, ringColor?: string}> = [];
-
-  protected getEmojis(): string[] {
-    // Removed black/dark stars, keeping bright and colorful ones
-    return ['⭐', '✨', '🌟', '💫', '⚡', '🌠'];
-  }
-
-  init(width: number, height: number): void {
-    super.init(width, height);
-    
-    // Initialize background stars
-    this.backgroundStars = [];
-    for (let i = 0; i < 200; i++) {
-      this.backgroundStars.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        size: Math.random() * 2 + 0.5,
-        opacity: Math.random() * 0.8 + 0.2
-      });
-    }
-
-    // Initialize nebula clouds
-    this.nebula = [];
-    for (let i = 0; i < 8; i++) {
-      this.nebula.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        radius: Math.random() * 150 + 100,
-        opacity: Math.random() * 0.15 + 0.05,
-        color: ['#4A90E2', '#9013FE', '#E91E63', '#FF5722', '#00BCD4'][Math.floor(Math.random() * 5)]
-      });
-    }
-
-    // Initialize planets
-    this.planets = [];
-    const planetCount = Math.floor(Math.random() * 3) + 2; // 2-4 planets
-    for (let i = 0; i < planetCount; i++) {
-      const hasRings = Math.random() > 0.7;
-      this.planets.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        radius: Math.random() * 40 + 20,
-        color: ['#FF6B35', '#F7931E', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7'][Math.floor(Math.random() * 6)],
-        ringColor: hasRings ? '#DDDDDD' : undefined
-      });
-    }
-  }
-
-  protected drawBackground(): void {
-    // Deep space gradient background
-    const gradient = this.ctx.createRadialGradient(
-      this.width / 2, this.height / 2, 0,
-      this.width / 2, this.height / 2, Math.max(this.width, this.height)
-    );
-    gradient.addColorStop(0, '#0a0a2e');
-    gradient.addColorStop(0.5, '#16213e');
-    gradient.addColorStop(1, '#0f3460');
-    
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-
-    // Draw nebula clouds
-    this.nebula.forEach(nebula => {
-      const nebulaGradient = this.ctx.createRadialGradient(
-        nebula.x, nebula.y, 0,
-        nebula.x, nebula.y, nebula.radius
-      );
-      nebulaGradient.addColorStop(0, nebula.color + '40');
-      nebulaGradient.addColorStop(0.5, nebula.color + '20');
-      nebulaGradient.addColorStop(1, 'transparent');
-      
-      this.ctx.fillStyle = nebulaGradient;
-      this.ctx.beginPath();
-      this.ctx.arc(nebula.x, nebula.y, nebula.radius, 0, Math.PI * 2);
-      this.ctx.fill();
-    });
-
-    // Draw background stars
-    this.backgroundStars.forEach(star => {
-      this.ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
-      this.ctx.beginPath();
-      this.ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-      this.ctx.fill();
-    });
-
-    // Draw planets
-    this.planets.forEach(planet => {
-      // Planet shadow/glow effect
-      const planetGradient = this.ctx.createRadialGradient(
-        planet.x - planet.radius * 0.3, planet.y - planet.radius * 0.3, 0,
-        planet.x, planet.y, planet.radius
-      );
-      planetGradient.addColorStop(0, planet.color);
-      planetGradient.addColorStop(0.7, planet.color + 'CC');
-      planetGradient.addColorStop(1, planet.color + '66');
-      
-      this.ctx.fillStyle = planetGradient;
-      this.ctx.beginPath();
-      this.ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
-      this.ctx.fill();
-
-      // Draw rings if planet has them
-      if (planet.ringColor) {
-        this.ctx.strokeStyle = planet.ringColor + '80';
-        this.ctx.lineWidth = 2;
-        this.ctx.beginPath();
-        this.ctx.ellipse(planet.x, planet.y, planet.radius * 1.5, planet.radius * 0.3, 0, 0, Math.PI * 2);
-        this.ctx.stroke();
-        
-        this.ctx.beginPath();
-        this.ctx.ellipse(planet.x, planet.y, planet.radius * 1.8, planet.radius * 0.4, 0, 0, Math.PI * 2);
-        this.ctx.stroke();
-      }
-    });
-  }
-
-  resize(width: number, height: number): void {
-    super.resize(width, height);
-    this.init(width, height); // Reinitialize background elements
-  }
-}
-
-// Hearts Theme - converted to emoji-based
-export class HeartsTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['❤️', '💕', '💖', '💗', '💘', '💝', '💞', '💟', '🧡', '💛', '💚', '💙', '💜', '🤍', '🖤', '🤎', '💔', '❣️', '💌'];
-  }
-
-  protected drawBackground(): void {
-    // Valentine's Day pink and red gradient
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(255, 182, 193, 0.8)'); // Light pink
-    gradient.addColorStop(0.3, 'rgba(255, 105, 180, 0.8)'); // Hot pink
-    gradient.addColorStop(0.7, 'rgba(220, 20, 60, 0.8)'); // Crimson
-    gradient.addColorStop(1, 'rgba(139, 0, 0, 0.7)'); // Dark red
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Geometric Shapes Theme - converted to emoji-based
-export class GeometricTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['🔵', '🟢', '🟡', '🔴', '🟠', '🟣', '⚫', '⚪', '🟤', '🔶', '🔷', '🔸', '🔹', '🔺', '🔻', '💠', '🔳', '🔲', '◼️', '◻️', '▪️', '▫️'];
-  }
-
-  protected drawBackground(): void {
-    // Modern tech gradient with purple and blue tones
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(138, 43, 226, 0.8)'); // Blue violet
-    gradient.addColorStop(0.3, 'rgba(75, 0, 130, 0.8)'); // Indigo
-    gradient.addColorStop(0.7, 'rgba(25, 25, 112, 0.8)'); // Midnight blue
-    gradient.addColorStop(1, 'rgba(0, 0, 139, 0.7)'); // Dark blue
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Science Emojis Theme
-export class ScienceTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['🧪', '🔬', '🧬', '⚗️', '🔭', '🌡️', '🧲', '⚛️', '🚀', '🌌', '⚡', '🔋', '💡', '🌍', '🌙'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(34, 139, 34, 0.6)'); // Forest green
-    gradient.addColorStop(1, 'rgba(0, 128, 0, 0.4)'); // Green
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Math Emojis Theme
-export class MathTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['🔢', '➕', '➖', '✖️', '➗', '🟰', '📐', '📏', '📊', '📈', '📉', '🧮', '💯', '🔣'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(30, 144, 255, 0.6)'); // Dodger blue
-    gradient.addColorStop(1, 'rgba(0, 191, 255, 0.4)'); // Deep sky blue
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Reading/Library Theme
-export class ReadingTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['📚', '📖', '📝', '✏️', '✒️', '🖊️', '📄', '📃', '📜', '🏛️', '🤓', '👩‍🏫', '👨‍🏫', '🎓', '📓', '📔', '📕', '📗', '📘', '📙', '📰', '🗞️', '💡', '🧠', '🔍'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(220, 20, 60, 0.6)'); // Crimson red
-    gradient.addColorStop(1, 'rgba(178, 34, 34, 0.4)'); // Fire brick red
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Spring Theme
-export class SpringTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['🌸', '🌷', '🌼', '🌻', '🌺', '🦋', '🐛', '🐝', '🌱', '🌿', '☘️', '🍀', '🌳', '🌲', '🐣'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(255, 182, 193, 0.8)'); // Light pink
-    gradient.addColorStop(0.5, 'rgba(144, 238, 144, 0.8)'); // Light green
-    gradient.addColorStop(1, 'rgba(34, 139, 34, 0.7)'); // Forest green
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Summer Theme
-export class SummerTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['☀️', '🌞', '🏖️', '🌊', '🏄', '🍉', '🍦', '🩱', '👙', '🕶️', '🌴', '🐚', '⛱️', '🦀', '🌺'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(255, 215, 0, 0.9)'); // Gold
-    gradient.addColorStop(0.3, 'rgba(255, 140, 0, 0.8)'); // Dark orange
-    gradient.addColorStop(0.7, 'rgba(255, 20, 147, 0.8)'); // Deep pink
-    gradient.addColorStop(1, 'rgba(138, 43, 226, 0.7)'); // Blue violet
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Fall Theme
-export class FallTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['🍂', '🍁', '🎃', '🌰', '🍄', '🦔', '🐿️', '🌾', '🥧', '🎯', '🧥', '☕', '🕯️', '🔥', '🌙'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(220, 20, 60, 0.8)'); // Crimson
-    gradient.addColorStop(0.3, 'rgba(255, 140, 0, 0.8)'); // Dark orange
-    gradient.addColorStop(0.7, 'rgba(255, 215, 0, 0.7)'); // Gold
-    gradient.addColorStop(1, 'rgba(160, 82, 45, 0.8)'); // Saddle brown
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Winter Theme
-export class WinterTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['❄️', '☃️', '⛄', '🎿', '⛷️', '🏂', '🧊', '🥶', '🧥', '🧤', '🧣', '⛸️', '🎄', '🎅', '🤶'];
-  }
-
-  protected drawBackground(): void {
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(147, 197, 253, 0.9)'); // Light blue
-    gradient.addColorStop(0.3, 'rgba(196, 181, 253, 0.8)'); // Light purple
-    gradient.addColorStop(0.7, 'rgba(219, 234, 254, 0.8)'); // Very light blue
-    gradient.addColorStop(1, 'rgba(255, 255, 255, 0.9)'); // White
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-}
-
-// Regular Emojis Theme
-export class HappyFacesTheme extends BaseEmojiTheme {
-  protected getEmojis(): string[] {
-    return ['😊', '😄', '😃', '😁', '😆', '🤣', '😂', '🥰', '😍', '🤩', '😋', '😎', '🤗', '🥳', '😌', '🔥', '⭐', '💖', '🎉', '🌟', '✨', '🎊', '🦄', '🌈', '🎨', '🎭', '🎪', '🎯', '⚡', '💫', '🐱', '🐶', '🐸', '🐼', '🦊', '🐻', '🐷', '🐵', '🦁', '🐯'];
-  }
-
-  protected drawBackground(): void {
-    // Bright and fun rainbow gradient for emojis
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
-    gradient.addColorStop(0, 'rgba(255, 105, 180, 0.7)'); // Hot pink
-    gradient.addColorStop(0.2, 'rgba(255, 215, 0, 0.7)'); // Gold
-    gradient.addColorStop(0.4, 'rgba(50, 205, 50, 0.7)'); // Lime green
-    gradient.addColorStop(0.6, 'rgba(30, 144, 255, 0.7)'); // Dodger blue
-    gradient.addColorStop(0.8, 'rgba(186, 85, 211, 0.7)'); // Medium orchid
-    gradient.addColorStop(1, 'rgba(255, 69, 0, 0.7)'); // Orange red
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, this.width, this.height);
   }
 }

@@ -1,69 +1,85 @@
-import { Mic, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { CircleHelp, Mic, MicOff, Monitor, Play, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import type { MicrophoneError } from "@/hooks/use-microphone";
+import meadow from "@/assets/meadow.webp";
+import meadowTall from "@/assets/meadow-tall.webp";
+import Brand from "./brand";
+import Dialog from "./dialog";
 
 interface PermissionOverlayProps {
-  onRequestPermission: () => Promise<boolean>;
+  onRequestPermission: () => void;
+  onCancel: () => void;
+  onDemo: () => void;
+  onSettings: () => void;
   status: string;
   error: MicrophoneError | null;
 }
 
 export default function PermissionOverlay({
   onRequestPermission,
+  onCancel,
+  onDemo,
+  onSettings,
   status,
   error,
 }: PermissionOverlayProps) {
-  const isStarting = status === "starting";
-  const isUnsupported = status === "unsupported";
+  const [helpOpen, setHelpOpen] = useState(false);
+  const starting = status === "starting";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-      <div className="glass-morphism mx-4 max-w-md rounded-3xl p-8 text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-r from-indigo-500 to-purple-600">
-          <Mic className="h-8 w-8 text-white" />
-        </div>
-        <h3 className="mb-2 text-xl font-bold text-white">
-          Start Classroom Voice Meter
-        </h3>
-        <p className="mb-5 text-sm text-slate-300">
-          Start the microphone when you are ready for local classroom volume
-          feedback.
-        </p>
-
-        <div className="mb-5 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 p-4 text-left">
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-emerald-100">
-            <ShieldCheck className="h-4 w-4" />
-            Privacy
-          </div>
-          <p className="text-xs leading-5 text-slate-200">
-            Raw audio is analyzed in this browser only. Yap-o-Meter does not
-            record, store, upload, or transmit classroom audio.
-          </p>
-        </div>
-
+    <main className="welcome">
+      <picture className="welcome-scene" aria-hidden="true">
+        <source media="(max-aspect-ratio: 6/5)" srcSet={meadowTall} />
+        <img src={meadow} alt="" fetchPriority="high" />
+      </picture>
+      <nav className="welcome-tools" aria-label="Teacher tools">
+        <button className="tool-button" onClick={() => setHelpOpen(true)}>
+          <CircleHelp /> How it works
+        </button>
+        <button className="tool-button" aria-label="Open teacher settings" onClick={onSettings} disabled={starting}>
+          <Settings /> Settings
+        </button>
+      </nav>
+      <div className="welcome-content">
+        <h1><Brand large /></h1>
+        <p className="intro">See your classroom’s volume in real time.</p>
         {error && (
-          <div className="mb-5 rounded-2xl border border-red-400/40 bg-red-500/15 p-4 text-left">
-            <p className="text-sm font-medium text-red-100">{error.title}</p>
-            <p className="mt-1 text-xs leading-5 text-slate-200">
-              {error.message}
-            </p>
+          <div className="notice error" role="alert">
+            <strong>{error.title}</strong>
+            <p>{error.message}</p>
           </div>
         )}
-
-        <Button
-          onClick={() => void onRequestPermission()}
-          disabled={isStarting || isUnsupported}
-          className="glass-button w-full rounded-xl px-6 py-3 font-medium text-white transition-all hover:bg-white/30"
-        >
-          <Mic className="mr-2 h-5 w-5" />
-          {isStarting ? "Starting..." : "Start Microphone"}
-        </Button>
-
-        <p className="mt-4 text-xs text-slate-400">
-          Works best in Chrome, Edge, Safari, and modern Chromebook browsers
-          over HTTPS.
-        </p>
+        {starting ? (
+          <div className="start-pending">
+            <p role="status">Allow microphone access in your browser to begin.</p>
+            <button className="action secondary" onClick={onCancel}>Cancel</button>
+          </div>
+        ) : (
+          <div className="start-actions">
+            {status !== "unsupported" && (
+              <button className="action primary" onClick={onRequestPermission}>
+                <Mic /> {error ? "Try microphone again" : "Start microphone"}
+              </button>
+            )}
+            <button className="action secondary" onClick={onDemo}>
+              <Play fill="currentColor" /> Try demo
+            </button>
+          </div>
+        )}
+        <p className="privacy"><ShieldCheck /> Audio stays on this device. Nothing is recorded.</p>
+        {status === "stopped" && <p className="stopped" role="status"><MicOff /> Microphone off</p>}
       </div>
-    </div>
+      {helpOpen && (
+        <Dialog title="How it works" onClose={() => setHelpOpen(false)}>
+          <div className="help-content">
+            <div><Mic /><p><strong>Start the microphone</strong>Allow access when your browser asks. The louder the room, the higher the balls bounce.</p></div>
+            <div><SlidersHorizontal /><p><strong>Set a volume limit</strong>Choose an activity in Settings or calibrate in a quiet room. The percentage shows the relative volume for this microphone.</p></div>
+            <div><Monitor /><p><strong>Show the class</strong>Display mode hides teacher controls. Use Exit or press Esc to return.</p></div>
+            <div><MicOff /><p><strong>End your session</strong>Pause freezes the display and keeps the microphone on. Stop mic turns it off and clears the trend.</p></div>
+            <button className="action primary" onClick={() => setHelpOpen(false)}>Got it</button>
+          </div>
+        </Dialog>
+      )}
+    </main>
   );
 }

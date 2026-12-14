@@ -1,121 +1,101 @@
-import React from "react";
-import { render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CanvasVisualizer from "./canvas-visualizer";
 
-const themeMock = vi.hoisted(() => {
-  class MockTheme {
-    static instances: MockTheme[] = [];
+const props = { theme: "balls", volumeLevel: 0, isPaused: false, disableInteractions: false } as const;
+const sprites = vi.fn();
+const context = {
+  clearRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(),
+  moveTo: vi.fn(), ellipse: vi.fn(), fill: vi.fn(), save: vi.fn(),
+  restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), drawImage: sprites,
+};
+const frames = new Map<number, FrameRequestCallback>();
+let tick = 0;
+let resize: () => void;
 
-    callback?: () => void;
-    dispose = vi.fn();
-    draw = vi.fn();
-    explode = vi.fn();
-    init = vi.fn();
-    resize = vi.fn();
-    update = vi.fn();
-    updateCallback = vi.fn();
+function drawFrame() {
+  const current = [...frames.values()];
+  frames.clear();
+  for (const frame of current) frame(tick * 16.7);
+}
 
-    constructor(_ctx: CanvasRenderingContext2D, callback?: () => void) {
-      this.callback = callback;
-      MockTheme.instances.push(this);
-    }
-  }
-
-  return { MockTheme };
-});
-
-vi.mock("@/lib/audio-themes", () => ({
-  BouncingBallsTheme: themeMock.MockTheme,
-  FallTheme: themeMock.MockTheme,
-  GeometricTheme: themeMock.MockTheme,
-  HappyFacesTheme: themeMock.MockTheme,
-  HeartsTheme: themeMock.MockTheme,
-  MathTheme: themeMock.MockTheme,
-  ReadingTheme: themeMock.MockTheme,
-  ScienceTheme: themeMock.MockTheme,
-  SpringTheme: themeMock.MockTheme,
-  StarsTheme: themeMock.MockTheme,
-  SummerTheme: themeMock.MockTheme,
-  WinterTheme: themeMock.MockTheme,
-}));
-
-const canvasContext = {
-  clearRect: vi.fn(),
-  setTransform: vi.fn(),
-} as unknown as CanvasRenderingContext2D;
-
-describe("CanvasVisualizer", () => {
+describe("classroom canvas", () => {
   beforeEach(() => {
-    themeMock.MockTheme.instances = [];
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-      canvasContext,
-    );
-    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(580);
+    vi.stubGlobal("devicePixelRatio", 3);
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+      frames.set(++tick, fn);
+      return tick;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(fn: () => void) { resize = fn; }
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal("Image", class {
+      naturalWidth = 960;
+    });
   });
 
   afterEach(() => {
+    cleanup();
+    frames.clear();
     vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("does not recreate particles when only the threshold callback changes", () => {
-    const firstCallback = vi.fn();
-    const secondCallback = vi.fn();
-
-    const { rerender } = render(
-      <CanvasVisualizer
-        theme="balls"
-        volumeLevel={0}
-        threshold={70}
-        showThreshold
-        onThresholdCrossed={firstCallback}
-      />,
-    );
-
-    expect(themeMock.MockTheme.instances).toHaveLength(1);
-    const firstTheme = themeMock.MockTheme.instances[0];
-
-    rerender(
-      <CanvasVisualizer
-        theme="balls"
-        volumeLevel={8}
-        threshold={70}
-        showThreshold
-        onThresholdCrossed={secondCallback}
-      />,
-    );
-
-    expect(themeMock.MockTheme.instances).toHaveLength(1);
-    expect(firstTheme.dispose).not.toHaveBeenCalled();
-
-    firstTheme.callback?.();
-    expect(firstCallback).not.toHaveBeenCalled();
-    expect(secondCallback).toHaveBeenCalledTimes(1);
+  it("preserves resting positions across new readings and switches artwork on theme selection", () => {
+    const { rerender } = render(<CanvasVisualizer {...props} />);
+    drawFrame();
+    const points = context.translate.mock.calls.slice();
+    expect(points.length).toBeGreaterThan(8);
+    expect(frames.size).toBe(0);
+    context.translate.mockClear();
+    rerender(<CanvasVisualizer {...props} volumeLevel={2} />);
+    drawFrame();
+    expect(context.translate.mock.calls).toEqual(points.slice(-points.length / 2));
+    expect(sprites.mock.lastCall?.[2]).toBe(0);
+    rerender(<CanvasVisualizer {...props} theme="stars" />);
+    expect(sprites.mock.lastCall?.[2]).toBe(320);
   });
 
-  it("recreates particles when the selected theme changes", () => {
-    const { rerender } = render(
-      <CanvasVisualizer
-        theme="balls"
-        volumeLevel={0}
-        threshold={70}
-        showThreshold
-      />,
-    );
+  it("bursts on a click or keyboard activation, freezes instantly and stops all frame work on exit", () => {
+    const { rerender, unmount } = render(<CanvasVisualizer {...props} />);
+    drawFrame();
+    const canvas = screen.getByRole("button");
+    fireEvent.click(canvas, { clientX: 300, clientY: 350 });
+    drawFrame();
+    expect(frames.size).toBe(1);
+    rerender(<CanvasVisualizer {...props} isPaused />);
+    expect(frames.size).toBe(0);
+    expect(screen.getByRole("img")).toHaveAttribute("tabindex", "-1");
+    fireEvent.click(canvas);
+    expect(frames.size).toBe(0);
+    rerender(<CanvasVisualizer {...props} disableInteractions />);
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<CanvasVisualizer {...props} />);
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    expect(frames.size).toBe(1);
+    unmount();
+    expect(frames.size).toBe(0);
+  });
 
-    const firstTheme = themeMock.MockTheme.instances[0];
-
-    rerender(
-      <CanvasVisualizer
-        theme="faces"
-        volumeLevel={0}
-        threshold={70}
-        showThreshold
-      />,
-    );
-
-    expect(themeMock.MockTheme.instances).toHaveLength(2);
-    expect(firstTheme.dispose).toHaveBeenCalledTimes(1);
+  it("uses the playfield size, caps pixel work and handles height-only resizes while paused", () => {
+    render(<CanvasVisualizer {...props} isPaused />);
+    const canvas = screen.getByRole("img") as HTMLCanvasElement;
+    expect(canvas.width).toBe(2560);
+    expect(canvas.height).toBe(1160);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    resize();
+    expect(canvas.height).toBe(800);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(3840);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(2160);
+    resize();
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(3_003_000);
+    expect(frames.size).toBe(0);
   });
 });
