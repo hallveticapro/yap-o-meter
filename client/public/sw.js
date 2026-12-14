@@ -26,7 +26,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin ||
       url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" && (url.pathname === "/" || !assetPaths.has(url.pathname))) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       try {

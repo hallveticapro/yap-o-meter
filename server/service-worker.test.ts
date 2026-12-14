@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const template = await fs.readFile(new URL("../client/public/sw.js", import.meta.url), "utf-8");
 const origin = "https://meter.example";
-const assets = ["/", "/assets/meter-1234abcd.js", "/site.webmanifest"];
+const assets = ["/", "/assets/meter-1234abcd.js", "/credits.txt", "/site.webmanifest"];
 type WorkerEvent = {
   request?: { method: string; mode: string; url: string };
   waitUntil: (promise: Promise<unknown>) => void;
@@ -110,6 +110,13 @@ describe("offline classroom delivery", () => {
     network.mockRejectedValueOnce(new TypeError("offline"));
     const response = await dispatch("fetch", request("/classroom", "navigate"));
     expect(await response?.text()).toBe("installed release A");
+  });
+
+  it("shows the actual artwork credits when a teacher opens the link offline", async () => {
+    cached.set("/credits.txt", new Response("Classroom artwork credits"));
+    network.mockRejectedValueOnce(new TypeError("offline"));
+    const response = await dispatch("fetch", request("/credits.txt", "navigate"));
+    expect(await response?.text()).toBe("Classroom artwork credits");
   });
 
   it("falls back to the installed app during a server failure", async () => {

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Yap-o-Meter</title>
+  <path d="M19 3h26c10 0 16 6 16 16v16c0 10-6 16-16 16H31L16 62V51C8 50 3 44 3 35V19C3 9 9 3 19 3Z" fill="#35dad0" stroke="#103b54" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M6 32q3 12 15 12h23q12 0 14-12v5q0 11-13 12H30l-12 9v-9Q6 47 6 35Z" fill="#0fb4b7"/>
+  <path d="M8 21q0-12 12-12" stroke="#bcfff5" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <g transform="rotate(-10 32 27)">
+    <circle cx="32" cy="27" r="18" fill="#ffbf26" stroke="#103b54" stroke-width="3"/>
+    <path d="M17 27a15 15 0 0 1 26-10q-17-10-26 10Z" fill="#fff5aa"/>
+    <g fill="#103b54">
+      <ellipse cx="26" cy="24" rx="2.1" ry="3.4"/>
+      <ellipse cx="38" cy="24" rx="2.1" ry="3.4"/>
+    </g>
+    <path d="M25 31c2 7 12 7 14 0" fill="none" stroke="#103b54" stroke-width="3.1" stroke-linecap="round"/>
+  </g>
+</svg>

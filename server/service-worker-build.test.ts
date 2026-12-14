@@ -18,6 +18,7 @@ describe("release service worker build", () => {
       fs.writeFile(path.join(directory, "assets/meter-1234abcd.js"), "meter=true"),
       fs.writeFile(path.join(directory, "favicon.png"), "icon"),
       fs.writeFile(path.join(directory, "icon-192.png"), "pwa"),
+      fs.writeFile(path.join(directory, "credits.txt"), "classroom art"),
       fs.writeFile(path.join(directory, "og-image.png"), "not used by app"),
       fs.writeFile(path.join(directory, "site.webmanifest"), JSON.stringify({ icons: [{ src: "/icon-192.png" }] })),
     ]);
@@ -30,7 +31,7 @@ describe("release service worker build", () => {
     await writeServiceWorker(directory, ["index.html", "assets/meter-1234abcd.js"]);
     const source = await fs.readFile(path.join(directory, "sw.js"), "utf-8");
     expect(source).not.toContain("__YAP_");
-    expect(source).toContain('["/","/assets/meter-1234abcd.js","/favicon.png","/icon-192.png","/site.webmanifest"]');
+    expect(source).toContain('["/","/assets/meter-1234abcd.js","/credits.txt","/favicon.png","/icon-192.png","/site.webmanifest"]');
     expect(source).not.toContain("og-image.png");
   });
 

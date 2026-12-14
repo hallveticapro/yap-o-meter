@@ -11,6 +11,7 @@ export async function writeServiceWorker(directory: string, bundleFiles: string[
   }
   const manifestPath = "site.webmanifest";
   files.add(manifestPath);
+  files.add("credits.txt");
   const manifest = JSON.parse(await fs.readFile(path.join(directory, manifestPath), "utf-8"));
   for (const icon of manifest.icons || []) {
     if (typeof icon.src === "string" && /^\/[\w./-]+$/.test(icon.src) && !icon.src.includes("..")) {

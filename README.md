@@ -2,7 +2,7 @@
 
 Yap-o-Meter is a classroom voice meter for teachers. It uses the browser microphone to measure live room volume locally, then turns the derived volume level into a projector-friendly visualizer.
 
-Production URL: [https://yap.ahall.dev](https://yap.ahall.dev)
+Production URL: [https://yap.mrhallsclass.com](https://yap.mrhallsclass.com)
 
 ## What It Does
 
@@ -143,7 +143,7 @@ For an Unraid Docker template, use:
 - Volumes: none required
 - Health path for proxy checks: `/api/health`
 
-For microphone access from classroom devices, serve the app over HTTPS through your reverse proxy, for example at `https://yap.ahall.dev`. Confirm that the proxy forwards to the Unraid container's host port and that browser microphone prompts appear on the final public URL.
+For microphone access from classroom devices, serve the app over HTTPS through your reverse proxy, for example at `https://yap.mrhallsclass.com`. Confirm that the proxy forwards to the Unraid container's host port and that browser microphone prompts appear on the final public URL.
 
 The production Express server sets conservative same-origin security headers, including CSP, frame blocking, no-referrer, content-type sniffing protection, and a permissions policy that only allows microphone access for the app itself. Keep reverse proxy headers compatible with those defaults. HSTS is best configured at the HTTPS reverse proxy after confirming the public domain and certificate are correct.
 
@@ -164,7 +164,7 @@ Classroom checks to perform before relying on it live:
 - Confirm threshold alert audio plays after the teacher starts the meter.
 - Confirm Stop Microphone turns off the browser microphone indicator.
 - Leave a long session running on target hardware to watch battery/performance behavior.
-- Confirm `https://yap.ahall.dev/api/health` or the final production health URL returns `{"status":"ok"}`.
+- Confirm `https://yap.mrhallsclass.com/api/health` or the final production health URL returns `{"status":"ok"}`.
 - Confirm the Unraid reverse proxy serves HTTPS and forwards to the container's host port.
 
 ## Reference Documents

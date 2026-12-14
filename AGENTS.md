@@ -6,7 +6,7 @@ Yap-o-Meter is a classroom voice meter for elementary teachers and students.
 It requests microphone access only after a teacher action, analyzes volume locally
 in the browser, and displays animated visual feedback for classroom volume.
 
-- Production URL: https://yap.ahall.dev
+- Production URL: https://yap.mrhallsclass.com
 - Deployment target: owner's Unraid server via Docker/GHCR and a reverse proxy.
 - Main flow: start microphone, tune settings, optionally enter display mode, stop microphone.
 
