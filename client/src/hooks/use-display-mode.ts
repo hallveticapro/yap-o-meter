@@ -1,38 +1,86 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+type DisplaySession = { nativeFullscreen: boolean };
+
+function exitNativeFullscreen() {
+  if (document.fullscreenElement !== document.documentElement) return;
+  try {
+    void Promise.resolve(document.exitFullscreen?.()).catch(() => {});
+  } catch {
+    return;
+  }
+}
+
 export function useDisplayMode() {
   const [displayMode, setDisplayMode] = useState(false);
-  const requested = useRef(false);
+  const session = useRef<DisplaySession | null>(null);
+  const nativeRequest = useRef<DisplaySession | null>(null);
+  const mounted = useRef(false);
+
   const exit = useCallback(() => {
-    requested.current = false;
-    setDisplayMode(false);
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    session.current = null;
+    if (mounted.current) setDisplayMode(false);
+    if (nativeRequest.current) exitNativeFullscreen();
   }, []);
 
   const enter = useCallback(() => {
-    requested.current = true;
+    if (!mounted.current || session.current) return;
+    const current = { nativeFullscreen: false };
+    session.current = current;
     setDisplayMode(true);
-    void document.documentElement.requestFullscreen?.().then(() => {
-      if (!requested.current) exit();
-    }).catch(() => {});
-  }, [exit]);
+    if (document.fullscreenElement) {
+      current.nativeFullscreen = Boolean(nativeRequest.current)
+        && document.fullscreenElement === document.documentElement;
+      return;
+    }
+    if (!document.documentElement.requestFullscreen) return;
+
+    nativeRequest.current = current;
+    const failed = () => {
+      if (nativeRequest.current === current
+        && document.fullscreenElement !== document.documentElement) nativeRequest.current = null;
+    };
+    try {
+      void Promise.resolve(document.documentElement.requestFullscreen()).then(() => {
+        if (document.fullscreenElement !== document.documentElement) {
+          failed();
+          return;
+        }
+        nativeRequest.current ??= current;
+        if (!session.current) {
+          exitNativeFullscreen();
+        } else {
+          session.current.nativeFullscreen = true;
+        }
+      }, failed);
+    } catch {
+      failed();
+    }
+  }, []);
 
   useEffect(() => {
+    mounted.current = true;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (requested.current && event.key === "Escape") exit();
+      if (session.current && event.key === "Escape") exit();
     };
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        requested.current = false;
-        setDisplayMode(false);
+      const current = session.current;
+      if (document.fullscreenElement === document.documentElement) {
+        if (!nativeRequest.current) return;
+        if (current) current.nativeFullscreen = true;
+        else exitNativeFullscreen();
+      } else if (current?.nativeFullscreen) {
+        exit();
       }
+      if (document.fullscreenElement !== document.documentElement) nativeRequest.current = null;
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      mounted.current = false;
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       window.removeEventListener("keydown", handleKeyDown);
-      if (requested.current) exit();
+      exit();
     };
   }, [exit]);
 
