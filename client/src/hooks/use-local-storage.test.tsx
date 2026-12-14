@@ -1,0 +1,78 @@
+import { StrictMode, type PropsWithChildren } from "react";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS, sanitizeSettings } from "@/lib/voice-meter-settings";
+import { useLocalStorage } from "./use-local-storage";
+
+describe("local preferences", () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it("loads validated preferences without writing during mount or Strict Mode remount", () => {
+    window.localStorage.setItem("settings", JSON.stringify({ threshold: "48", theme: "missing" }));
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const wrapper = ({ children }: PropsWithChildren) => <StrictMode>{children}</StrictMode>;
+    const { result } = renderHook(() => useLocalStorage("settings", DEFAULT_SETTINGS, sanitizeSettings), { wrapper });
+    expect(result.current[0]).toEqual({ ...DEFAULT_SETTINGS, threshold: 48 });
+    expect(result.current[2]).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("applies batched functional updates to the latest value and keeps a stable setter", () => {
+    const { result, rerender } = renderHook(() => useLocalStorage("count", 0));
+    const setter = result.current[1];
+    act(() => {
+      setter((value) => value + 1);
+      setter((value) => value + 1);
+      setter((value) => value + 1);
+    });
+    expect(result.current[0]).toBe(3);
+    expect(JSON.parse(window.localStorage.getItem("count")!)).toBe(3);
+    rerender();
+    expect(result.current[1]).toBe(setter);
+  });
+
+  it("preserves in-memory changes when writes fail and clears the warning after saving succeeds", () => {
+    window.localStorage.setItem("count", "5");
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    const { result } = renderHook(() => useLocalStorage("count", 0));
+    act(() => result.current[1]((value) => value + 1));
+    expect(result.current[0]).toBe(6);
+    expect(result.current[2]).toMatch(/could not be saved/);
+    expect(window.localStorage.getItem("count")).toBe("5");
+    write.mockRestore();
+    act(() => result.current[1]((value) => value + 1));
+    expect(result.current[0]).toBe(7);
+    expect(result.current[2]).toBeNull();
+    expect(window.localStorage.getItem("count")).toBe("7");
+  });
+
+  it("recovers from malformed stored JSON without overwriting it", () => {
+    window.localStorage.setItem("settings", "{bad");
+    const { result } = renderHook(() => useLocalStorage("settings", DEFAULT_SETTINGS, sanitizeSettings));
+    expect(result.current[0]).toEqual(DEFAULT_SETTINGS);
+    expect(result.current[2]).toMatch(/could not be read/);
+    expect(window.localStorage.getItem("settings")).toBe("{bad");
+  });
+
+  it("works when browser storage is blocked", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("Blocked", "SecurityError"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Blocked", "SecurityError"); });
+    const { result } = renderHook(() => useLocalStorage("count", 0));
+    expect(result.current[2]).toBeTruthy();
+    act(() => { result.current[1](2); result.current[1]((value) => value + 1); });
+    expect(result.current[0]).toBe(3);
+    expect(result.current[2]).toBeTruthy();
+  });
+
+  it("reads a changed key without writing the previous key's value into it", () => {
+    window.localStorage.setItem("first", "1");
+    window.localStorage.setItem("second", "9");
+    const { result, rerender } = renderHook(({ storageKey }) => useLocalStorage(storageKey, 0), { initialProps: { storageKey: "first" } });
+    rerender({ storageKey: "second" });
+    expect(result.current[0]).toBe(9);
+    act(() => result.current[1]((value) => value + 1));
+    expect(window.localStorage.getItem("first")).toBe("1");
+    expect(window.localStorage.getItem("second")).toBe("10");
+  });
+});

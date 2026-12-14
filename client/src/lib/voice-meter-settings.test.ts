@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CLASSROOM_PRESETS,
   DEFAULT_SETTINGS,
+  MAX_ROOM_PROFILES,
+  THEMES,
   applyPreset,
   createRoomProfile,
   recommendCalibrationSettings,
+  sanitizeRoomProfiles,
   sanitizeSettings,
 } from "./voice-meter-settings";
 
@@ -64,5 +67,45 @@ describe("voice meter settings", () => {
     expect(profile.name).toBe("Room 12");
     expect(profile.settings).toEqual(DEFAULT_SETTINGS);
     expect(profile).not.toHaveProperty("volumeHistory");
+  });
+
+  it.each([null, undefined, 4, "settings", [], true])("uses safe defaults for non-object input %s", (value) => {
+    expect(sanitizeSettings(value)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("rejects invalid values without preserving unknown data", () => {
+    expect(sanitizeSettings({
+      theme: "missing", threshold: Number.NaN, sensitivity: Infinity, alertVolume: "no",
+      showThreshold: "false", enableAlerts: 0, alertSound: { toString: () => "bell" },
+      showHistory: null, reducedMotion: "true", preset: "loud", audioData: [1, 2, 3],
+    })).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings({ threshold: "48", sensitivity: "4", alertVolume: "0" })).toMatchObject({ threshold: 48, sensitivity: 4, alertVolume: 0 });
+  });
+
+  it("keeps every sanitized value finite, bounded and idempotent across malformed inputs", () => {
+    const values: unknown[] = [undefined, null, false, true, "", " ", "bad", "Infinity", NaN, Infinity, -Infinity, {}, [], -100, 0, 1, 5, 70, 100, 101, "50"];
+    for (const value of values) {
+      const settings = sanitizeSettings(Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((key) => [key, value])));
+      expect(Object.keys(settings).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());
+      expect(settings.threshold).toBeGreaterThanOrEqual(0);
+      expect(settings.threshold).toBeLessThanOrEqual(100);
+      expect(settings.alertVolume).toBeGreaterThanOrEqual(0);
+      expect(settings.alertVolume).toBeLessThanOrEqual(100);
+      expect(settings.sensitivity).toBeGreaterThanOrEqual(1);
+      expect(settings.sensitivity).toBeLessThanOrEqual(10);
+      expect(THEMES.some((theme) => theme.id === settings.theme)).toBe(true);
+      expect(sanitizeSettings(settings)).toEqual(settings);
+    }
+  });
+
+  it("recovers valid legacy profiles while filtering malformed and duplicate records", () => {
+    const profile = { id: "room-1", name: " Room 1 ", updatedAt: "2026-06-01T12:00:00Z", settings: { threshold: 51, lowStimulation: true }, audioData: [1] };
+    const profiles = sanitizeRoomProfiles([null, { ...profile, settings: null }, profile, { ...profile, name: "Duplicate" }]);
+    expect(profiles).toEqual([{
+      id: "room-1", name: "Room 1", updatedAt: profile.updatedAt,
+      settings: { ...DEFAULT_SETTINGS, threshold: 51, reducedMotion: true },
+    }]);
+    expect(sanitizeRoomProfiles({ profiles: [profile] })).toEqual([]);
+    expect(sanitizeRoomProfiles(Array.from({ length: 20 }, (_, index) => ({ ...profile, id: `room-${index}` })))).toHaveLength(MAX_ROOM_PROFILES);
   });
 });

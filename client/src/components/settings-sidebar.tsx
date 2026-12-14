@@ -172,7 +172,7 @@ const themeGroups = [
       },
     ],
   },
-];
+] as const;
 
 function Section({
   id,

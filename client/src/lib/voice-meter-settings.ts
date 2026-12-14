@@ -1,5 +1,25 @@
 export type AlertSound = "shush" | "ding" | "chime" | "bell";
 
+export const THEMES = [
+  { id: "balls", name: "Bouncing Balls", group: "General", emoji: "⚪" },
+  { id: "faces", name: "Emojis", group: "General", emoji: "😊" },
+  { id: "stars", name: "Stars", group: "General", emoji: "⭐" },
+  { id: "hearts", name: "Hearts", group: "General", emoji: "❤️" },
+  { id: "geometric", name: "Geometric Shapes", group: "General", emoji: "🔵" },
+  { id: "science", name: "Science Lab", group: "School", emoji: "🧪" },
+  { id: "math", name: "Math Class", group: "School", emoji: "🔢" },
+  { id: "reading", name: "Reading Time", group: "School", emoji: "📚" },
+  { id: "spring", name: "Spring Garden", group: "Seasons", emoji: "🌸" },
+  { id: "summer", name: "Summer Beach", group: "Seasons", emoji: "☀️" },
+  { id: "fall", name: "Fall Leaves", group: "Seasons", emoji: "🍂" },
+  { id: "winter", name: "Winter Wonderland", group: "Seasons", emoji: "❄️" },
+] as const;
+
+export type ThemeId = (typeof THEMES)[number]["id"];
+
+export const MAX_ROOM_PROFILES = 12;
+export const MAX_PROFILE_NAME_LENGTH = 80;
+
 export type ClassroomPresetId =
   | "custom"
   | "silent"
@@ -9,7 +29,7 @@ export type ClassroomPresetId =
   | "indoor-recess";
 
 export interface VoiceMeterSettings {
-  theme: string;
+  theme: ThemeId;
   threshold: number;
   showThreshold: boolean;
   enableAlerts: boolean;
@@ -20,10 +40,6 @@ export interface VoiceMeterSettings {
   showHistory: boolean;
   preset: ClassroomPresetId;
 }
-
-type PersistedVoiceMeterSettings = Partial<VoiceMeterSettings> & {
-  lowStimulation?: boolean;
-};
 
 export interface ClassroomPreset {
   id: ClassroomPresetId;
@@ -107,21 +123,43 @@ export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-export function sanitizeSettings(value: PersistedVoiceMeterSettings): VoiceMeterSettings {
-  const { lowStimulation: legacyLowStimulation, ...currentValue } = value;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
+function finiteSetting(value: unknown, fallback: number, min: number, max: number) {
+  const numeric = typeof value === "string" && value.trim() !== ""
+    ? Number(value)
+    : value;
+  return typeof numeric === "number" && Number.isFinite(numeric)
+    ? clamp(numeric, min, max)
+    : fallback;
+}
+
+function booleanSetting(value: unknown, fallback: boolean) {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+export function sanitizeSettings(value: unknown): VoiceMeterSettings {
+  const settings = isRecord(value) ? value : {};
+  const theme = THEMES.find((item) => item.id === settings.theme)?.id;
+  const alertSound = typeof settings.alertSound === "string" && ["shush", "ding", "chime", "bell"].includes(settings.alertSound)
+    ? settings.alertSound as AlertSound
+    : DEFAULT_SETTINGS.alertSound;
+  const preset = settings.preset === "custom" || CLASSROOM_PRESETS.some((item) => item.id === settings.preset)
+    ? settings.preset as ClassroomPresetId
+    : DEFAULT_SETTINGS.preset;
   return {
-    ...DEFAULT_SETTINGS,
-    ...currentValue,
-    threshold: clamp(Number(value.threshold ?? DEFAULT_SETTINGS.threshold), 0, 100),
-    alertVolume: clamp(Number(value.alertVolume ?? DEFAULT_SETTINGS.alertVolume), 0, 100),
-    sensitivity: clamp(Number(value.sensitivity ?? DEFAULT_SETTINGS.sensitivity), 1, 10),
-    reducedMotion: Boolean(
-      value.reducedMotion ||
-        legacyLowStimulation ||
-        DEFAULT_SETTINGS.reducedMotion,
-    ),
-    preset: value.preset ?? "custom",
+    theme: theme ?? DEFAULT_SETTINGS.theme,
+    threshold: finiteSetting(settings.threshold, DEFAULT_SETTINGS.threshold, 0, 100),
+    showThreshold: booleanSetting(settings.showThreshold, DEFAULT_SETTINGS.showThreshold),
+    enableAlerts: booleanSetting(settings.enableAlerts, DEFAULT_SETTINGS.enableAlerts),
+    alertSound,
+    alertVolume: finiteSetting(settings.alertVolume, DEFAULT_SETTINGS.alertVolume, 0, 100),
+    sensitivity: finiteSetting(settings.sensitivity, DEFAULT_SETTINGS.sensitivity, 1, 10),
+    reducedMotion: booleanSetting(settings.reducedMotion, DEFAULT_SETTINGS.reducedMotion) || settings.lowStimulation === true,
+    showHistory: booleanSetting(settings.showHistory, DEFAULT_SETTINGS.showHistory),
+    preset,
   };
 }
 
@@ -164,19 +202,42 @@ export function createRoomProfile(
 ): RoomProfile {
   return {
     id: crypto.randomUUID(),
-    name: name.trim(),
+    name: name.trim().slice(0, MAX_PROFILE_NAME_LENGTH),
     settings: sanitizeSettings(settings),
     updatedAt: new Date().toISOString(),
   };
 }
 
 export function isRoomProfile(value: unknown): value is RoomProfile {
-  if (!value || typeof value !== "object") return false;
-  const maybe = value as RoomProfile;
+  if (!isRecord(value) || !isRecord(value.settings)) return false;
+  const persisted = value.settings;
+  const settings = sanitizeSettings(persisted);
   return (
-    typeof maybe.id === "string" &&
-    typeof maybe.name === "string" &&
-    typeof maybe.updatedAt === "string" &&
-    Boolean(maybe.settings)
+    typeof value.id === "string" && value.id.trim().length > 0 && value.id.length <= 128 &&
+    typeof value.name === "string" && value.name.trim().length > 0 &&
+    typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) &&
+    Object.entries(settings).every(([key, item]) => persisted[key] === item)
   );
+}
+
+export function sanitizeRoomProfiles(value: unknown): RoomProfile[] {
+  if (!Array.isArray(value)) return [];
+  const profiles: RoomProfile[] = [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (!isRecord(item) || !isRecord(item.settings) ||
+      typeof item.id !== "string" || !item.id.trim() || item.id.length > 128 ||
+      typeof item.name !== "string" || !item.name.trim() ||
+      typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt)) ||
+      ids.has(item.id)) continue;
+    profiles.push({
+      id: item.id,
+      name: item.name.trim(),
+      settings: sanitizeSettings(item.settings),
+      updatedAt: item.updatedAt,
+    });
+    ids.add(item.id);
+    if (profiles.length === MAX_ROOM_PROFILES) break;
+  }
+  return profiles;
 }
