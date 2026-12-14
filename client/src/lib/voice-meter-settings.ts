@@ -1,18 +1,18 @@
 export type AlertSound = "shush" | "ding" | "chime" | "bell";
 
 export const THEMES = [
-  { id: "balls", name: "Bouncing Balls", group: "General", emoji: "⚪" },
-  { id: "faces", name: "Emojis", group: "General", emoji: "😊" },
-  { id: "stars", name: "Stars", group: "General", emoji: "⭐" },
-  { id: "hearts", name: "Hearts", group: "General", emoji: "❤️" },
-  { id: "geometric", name: "Geometric Shapes", group: "General", emoji: "🔵" },
-  { id: "science", name: "Science Lab", group: "School", emoji: "🧪" },
-  { id: "math", name: "Math Class", group: "School", emoji: "🔢" },
-  { id: "reading", name: "Reading Time", group: "School", emoji: "📚" },
-  { id: "spring", name: "Spring Garden", group: "Seasons", emoji: "🌸" },
-  { id: "summer", name: "Summer Beach", group: "Seasons", emoji: "☀️" },
-  { id: "fall", name: "Fall Leaves", group: "Seasons", emoji: "🍂" },
-  { id: "winter", name: "Winter Wonderland", group: "Seasons", emoji: "❄️" },
+  { id: "balls", name: "Bouncing Balls", group: "General" },
+  { id: "faces", name: "Emojis", group: "General" },
+  { id: "stars", name: "Stars", group: "General" },
+  { id: "hearts", name: "Hearts", group: "General" },
+  { id: "geometric", name: "Geometric Shapes", group: "General" },
+  { id: "science", name: "Science Lab", group: "School" },
+  { id: "math", name: "Math Class", group: "School" },
+  { id: "reading", name: "Reading Time", group: "School" },
+  { id: "spring", name: "Spring Garden", group: "Seasons" },
+  { id: "summer", name: "Summer Beach", group: "Seasons" },
+  { id: "fall", name: "Fall Leaves", group: "Seasons" },
+  { id: "winter", name: "Winter Wonderland", group: "Seasons" },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];

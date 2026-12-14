@@ -78,12 +78,17 @@ export default function CanvasVisualizer({
     };
 
     const resize = () => {
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      if (!width || !height) return;
-      const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3_000_000 / (width * height)));
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3_000_000 / (w * h)));
+      const pixelsWide = Math.round(w * scale);
+      const pixelsHigh = Math.round(h * scale);
+      if (w === width && h === height && canvas.width === pixelsWide && canvas.height === pixelsHigh) return;
+      width = w;
+      height = h;
+      canvas.width = pixelsWide;
+      canvas.height = pixelsHigh;
       context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
       field.resize(width, height);
       draw();

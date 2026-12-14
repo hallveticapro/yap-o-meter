@@ -383,9 +383,17 @@
   .session-top { padding-inline: 7px; gap: 4px; }
   .header-buttons { gap: 4px; }
   .session-top .mic-status { font-size: .8rem; gap: 3px; }
+  .session-top .mic-status.demo svg { display: none; }
+  .session-top:has(.demo) .danger svg { display: none; }
   .session-top .tool-button { padding-inline: 7px; }
   .control-group .tool-button { font-size: .75rem; }
   .feedback-heading { font-size: 1.72rem; }
+}
+
+@media (max-width: 319px) {
+  .session-top .mic-status { padding-inline: 3px; font-size: .72rem; }
+  .session-top .tool-button { font-size: .8rem; padding-inline: 5px; }
+  .session-top .danger svg { display: none; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {

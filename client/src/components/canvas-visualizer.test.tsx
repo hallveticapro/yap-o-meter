@@ -50,6 +50,7 @@ describe("classroom canvas", () => {
 
   it("preserves resting positions across new readings and switches artwork on theme selection", () => {
     const { rerender } = render(<CanvasVisualizer {...props} />);
+    context.translate.mockClear();
     drawFrame();
     const points = context.translate.mock.calls.slice();
     expect(points.length).toBeGreaterThan(8);
@@ -57,7 +58,7 @@ describe("classroom canvas", () => {
     context.translate.mockClear();
     rerender(<CanvasVisualizer {...props} volumeLevel={2} />);
     drawFrame();
-    expect(context.translate.mock.calls).toEqual(points.slice(-points.length / 2));
+    expect(context.translate.mock.calls).toEqual(points);
     expect(sprites.mock.lastCall?.[2]).toBe(0);
     rerender(<CanvasVisualizer {...props} theme="stars" />);
     expect(sprites.mock.lastCall?.[2]).toBe(320);
@@ -89,6 +90,9 @@ describe("classroom canvas", () => {
     const canvas = screen.getByRole("img") as HTMLCanvasElement;
     expect(canvas.width).toBe(2560);
     expect(canvas.height).toBe(1160);
+    sprites.mockClear();
+    resize();
+    expect(sprites).not.toHaveBeenCalled();
     vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(400);
     resize();
     expect(canvas.height).toBe(800);

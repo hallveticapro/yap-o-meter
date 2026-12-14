@@ -1,6 +1,6 @@
 Yap-o-Meter
 
-Classroom emoji graphics adapted into a WebP sprite sheet from Twemoji by Twitter and other contributors.
+Classroom emoji graphics outlined, resized and assembled into a WebP sprite sheet from Twemoji by Twitter and other contributors.
 Source https://github.com/jdecked/twemoji
 Creative Commons Attribution 4.0 International https://creativecommons.org/licenses/by/4.0/
 

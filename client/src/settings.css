@@ -211,6 +211,7 @@ body:has(.meter-dialog[open]) {
   font-weight: 550;
   margin-left: auto;
   font-size: 1.1rem;
+  white-space: nowrap;
 }
 
 .preset strong, .saved-room strong {

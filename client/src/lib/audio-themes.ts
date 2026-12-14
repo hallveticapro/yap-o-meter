@@ -20,8 +20,9 @@ export class ParticleField {
   resize(width: number, height: number) {
     if (width <= 0 || height <= 0) return;
     const diameter = Math.min(116, width / 6, height * 0.37);
-    const count = clamp(Math.round(1.6 * width / diameter), 7, 42);
+    const count = clamp(Math.round(width / diameter), 7, 42);
     const spacing = width / count;
+    const reflow = count !== this.particles.length;
 
     this.particles.length = Math.min(count, this.particles.length);
     while (this.particles.length < count) {
@@ -29,22 +30,22 @@ export class ParticleField {
       this.particles.push({
         x: 0, y: 0, radius: 0, vx: 0, vy: 0,
         delay: index * 0.11 % 0.52,
-        scale: 0.56 + Math.random() * 0.44,
+        scale: 0.72 + Math.random() * 0.28,
         tilt: (Math.random() - 0.5) * 0.55,
         sprite: index % 6,
       });
     }
     for (const [index, item] of this.particles.entries()) {
-      const radius = diameter * item.scale / 2;
+      const radius = Math.min(diameter, spacing * 0.94) * item.scale / 2;
       const initial = item.radius === 0;
-      const x = initial ? (index + 0.5) * spacing : item.x * width / this.width;
+      const x = reflow ? (index + 0.5) * spacing : item.x * width / this.width;
       const fromFloor = initial ? 0 : (this.height - item.y - item.radius) / this.height;
       item.x = clamp(x, radius, width - radius);
       item.y = clamp(height - radius - fromFloor * height, radius, height - radius);
       item.radius = radius;
       if (!initial) {
         item.vy *= height / this.height;
-        item.vx *= width / this.width;
+        item.vx = reflow ? 0 : item.vx * width / this.width;
       }
     }
     this.width = width;
@@ -74,7 +75,7 @@ export class ParticleField {
         if (bouncing && p.delay <= 0) {
           const lift = (this.height - 2 * p.radius) * (level / 100) * (0.68 + Math.random() * 0.32);
           p.vy = -Math.sqrt(2 * gravity * lift);
-          p.vx += (Math.random() - 0.5) * spacing * 1.25;
+          p.vx += (Math.random() - 0.5) * spacing * 0.55;
         }
       }
       if (p.y < floor || p.vy < 0) {
@@ -99,7 +100,7 @@ export class ParticleField {
     const impulse = this.height * 2.5;
     for (const p of this.particles) {
       const dx = p.x - x;
-      const distance = Math.hypot(dx, (p.y - y) * 0.3);
+      const distance = Math.hypot(dx, (p.y - y) / this.height * range * 0.6);
       const strength = Math.max(0, 1 - distance / range);
       if (strength === 0) continue;
       p.vx += Math.sign(dx) * strength * range * 2;

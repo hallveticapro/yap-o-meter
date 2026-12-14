@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest";
 import { ParticleField } from "./audio-themes";
 
 describe("classroom particles", () => {
+  it("leaves space between neighboring sprites when the room is quiet", () => {
+    const field = new ParticleField();
+    for (const [width, height] of [[1280, 395], [320, 490], [820, 120], [1366, 440]]) {
+      field.resize(width, height);
+      for (let i = 1; i < field.particles.length; i++) {
+        const a = field.particles[i - 1];
+        const b = field.particles[i];
+        expect(b.x - a.x).toBeGreaterThan(a.radius + b.radius);
+      }
+    }
+  });
+
+  it("makes taps at the top of a tall display reach the closest particles", () => {
+    const field = new ParticleField();
+    field.resize(320, 1000);
+    field.burst(0, 0);
+    expect(field.step(0, 1 / 60)).toBe(true);
+    expect(field.particles[0].y).toBeLessThan(1000 - field.particles[0].radius);
+  });
+
   it("keeps every radius inside the playfield after bursts, frame stalls, rotation and height-only resizes", () => {
     const field = new ParticleField();
     let checked = 0;
