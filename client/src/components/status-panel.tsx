@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   AudioLines, ChartNoAxesCombined, ChevronDown, Maximize, Mic, MicOff, Minimize,
   Palette, Pause, Play, ScanLine, Settings, Square, Volume2, VolumeX, X,
@@ -27,7 +27,10 @@ interface StatusPanelProps {
   onCue: () => void;
 }
 
-function VolumeHistory({ values }: { values: number[] }) {
+const VolumeHistory = memo(function VolumeHistory({ values }: { values: number[] }) {
+  const description = values.length
+    ? `Recent classroom volume ranged from ${Math.min(...values)}% to ${Math.max(...values)}% over ${values.length} active ${values.length === 1 ? "second" : "seconds"}.`
+    : "Waiting for the first classroom volume reading.";
   const points = values.map((value, index) =>
     `${(60 - values.length + index) * 3 + 1},${38 - value * 0.36}`,
   ).join(" ");
@@ -35,13 +38,13 @@ function VolumeHistory({ values }: { values: number[] }) {
     <div className="history">
       <ChartNoAxesCombined />
       <span>Last minute</span>
-      <svg viewBox="0 0 180 40" role="img" aria-label="Recent classroom volume trend">
+      <svg viewBox="0 0 180 40" role="img" aria-label={description}>
         <path d="M0 38H180M0 20H180M0 2H180" stroke="currentColor" opacity=".16" />
         <polyline points={points} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
       </svg>
     </div>
   );
-}
+});
 
 export default function StatusPanel({
   demo, volume, settings, reducedMotion, muted, isPaused, calibrating, adjusting,
@@ -58,7 +61,7 @@ export default function StatusPanel({
     suspended: paused || calibrating || adjusting,
   });
   const activity = CLASSROOM_PRESETS.find((item) => item.id === settings.preset)?.name ?? "Custom";
-  const warning = !paused && !calibrating && (overLimit || level > threshold);
+  const warning = !paused && !calibrating && (demo ? level > threshold : overLimit);
   const message = paused ? "Visuals paused" : calibrating ? "Listening…"
     : warning ? "A little softer" : "Nice volume!";
   const status = demo ? "Demo · Mic off" : "Mic on";

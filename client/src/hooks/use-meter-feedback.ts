@@ -14,6 +14,7 @@ export function useMeterFeedback({ level, threshold, suspended, showHistory, onC
   const [hidden, setHidden] = useState(document.hidden);
   const latest = useRef({ level, onCue });
   const lastCue = useRef(-Infinity);
+  const cueReady = useRef(true);
   const paused = suspended || hidden;
   const loud = level > threshold;
   const settled = level <= Math.max(0, threshold - 4);
@@ -43,21 +44,33 @@ export function useMeterFeedback({ level, threshold, suspended, showHistory, onC
 
   useEffect(() => {
     setOverLimit(false);
+    cueReady.current = true;
   }, [threshold, paused]);
 
   useEffect(() => {
-    if (paused || (overLimit ? !settled : !loud)) return;
+    if (paused || overLimit === loud) return;
+    const timer = setTimeout(() => setOverLimit(loud), loud ? 300 : 500);
+    return () => clearTimeout(timer);
+  }, [loud, overLimit, paused, threshold]);
+
+  useEffect(() => {
+    if (paused) return;
+    if (settled && !cueReady.current) {
+      const timer = setTimeout(() => { cueReady.current = true; }, 1200);
+      return () => clearTimeout(timer);
+    }
+    if (!loud || !cueReady.current) return;
     const timer = setTimeout(() => {
       if (document.hidden) return;
-      setOverLimit(!overLimit);
+      cueReady.current = false;
       const now = performance.now();
-      if (!overLimit && now - lastCue.current >= 6000) {
+      if (now - lastCue.current >= 6000) {
         lastCue.current = now;
         latest.current.onCue();
       }
-    }, overLimit ? 1200 : 800);
+    }, 800);
     return () => clearTimeout(timer);
-  }, [loud, overLimit, paused, settled, threshold]);
+  }, [loud, paused, settled, threshold]);
 
   return { history, overLimit };
 }

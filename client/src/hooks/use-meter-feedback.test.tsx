@@ -99,4 +99,56 @@ describe("live classroom feedback", () => {
     expect(result.current.overLimit).toBe(true);
     expect(props.onCue).toHaveBeenCalledOnce();
   });
+
+  it("delays visual announcements for spikes and clears the request once the class meets the limit", () => {
+    const { result, props, change } = setup(90);
+    tick(200);
+    change({ level: 65 });
+    expect(result.current.overLimit).toBe(false);
+    change({ level: 88 });
+    tick(300);
+    expect(result.current.overLimit).toBe(true);
+    expect(props.onCue).not.toHaveBeenCalled();
+    tick(500);
+    expect(props.onCue).toHaveBeenCalledOnce();
+    change({ level: 70 });
+    tick(500);
+    expect(result.current.overLimit).toBe(false);
+    tick(12000);
+    change({ level: 81 });
+    tick(1500);
+    expect(result.current.overLimit).toBe(true);
+    expect(props.onCue).toHaveBeenCalledOnce();
+    change({ level: 66 });
+    tick(1200);
+    change({ level: 82 });
+    tick(800);
+    expect(props.onCue).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not flash the all-clear for a momentary dip during a loud stretch", () => {
+    const { result, change, props } = setup(95);
+    tick(830);
+    change({ level: 30 });
+    tick(200);
+    expect(result.current.overLimit).toBe(true);
+    change({ level: 84 });
+    tick(7000);
+    expect(result.current.overLimit).toBe(true);
+    expect(props.onCue).toHaveBeenCalledOnce();
+  });
+
+  it("never sounds when a session is suspended and waits for a new sustained crossing on resume", () => {
+    const { props, change, result } = setup(71);
+    tick(790);
+    change({ suspended: true });
+    tick(30000);
+    expect(result.current.overLimit).toBe(false);
+    expect(props.onCue).not.toHaveBeenCalled();
+    change({ suspended: false });
+    tick(799);
+    expect(props.onCue).not.toHaveBeenCalled();
+    tick(1);
+    expect(props.onCue).toHaveBeenCalledOnce();
+  });
 });
