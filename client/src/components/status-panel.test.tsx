@@ -16,6 +16,34 @@ afterEach(() => {
 });
 
 describe("classroom feedback", () => {
+  it.each([true, false])("exposes the next screen before moving focus to the microphone state (demo %s)", (demo) => {
+    vi.useFakeTimers();
+    render(<StatusPanel {...props} demo={demo} />);
+    const target = demo ? screen.getByRole("slider", { name: "Demo volume" }) : screen.getByText("Mic on");
+    if (demo) expect(target).toHaveAccessibleDescription("Demo · Mic off");
+    expect(target).not.toHaveFocus();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(target).toHaveFocus();
+  });
+
+  it("leaves a teacher who already reached Stop in control", () => {
+    vi.useFakeTimers();
+    render(<StatusPanel {...props} />);
+    const stop = screen.getByRole("button", { name: "Stop mic" });
+    stop.focus();
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(stop).toHaveFocus();
+  });
+
+  it("cancels pending focus when the session closes immediately", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<StatusPanel {...props} demo />);
+    const focus = vi.spyOn(screen.getByRole("slider"), "focus");
+    unmount();
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it.each([0, 100])("shows a visible first history sample at %i percent and resets it on opt-out", (volume) => {
     vi.useFakeTimers();
     const settings = { ...DEFAULT_SETTINGS, showHistory: true, enableAlerts: false };

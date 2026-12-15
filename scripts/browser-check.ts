@@ -195,10 +195,7 @@ async function checkPage(page: Page, origin: string) {
   const requests = () => page.evaluate(() => window.meterTest.requests);
   const cues = () => page.evaluate(() => window.meterTest.cues);
   const setLevel = (level: number) => page.evaluate((value) => { window.meterTest.level = value; }, level);
-  const focused = async (target: Locator) => {
-    await target.waitFor();
-    assert.ok(await target.evaluate((el) => document.activeElement === el), `Expected focus on ${target}`);
-  };
+  const focused = (target: Locator) => target.and(page.locator(":focus")).waitFor({ timeout: 3000 });
 
   await start.waitFor();
   assert.deepEqual(failures, []);
@@ -218,9 +215,11 @@ async function checkPage(page: Page, origin: string) {
   await focused(demoLevel);
   const heading = page.getByRole("heading", { name: "Nice volume!" });
   const position = await heading.boundingBox();
-  await demoLevel.press("Home");
+  await page.keyboard.press("Home");
+  assert.equal(await demoLevel.inputValue(), "0");
   assert.deepEqual(await heading.boundingBox(), position, "Changing digits should not move the class message");
-  await demoLevel.press("End");
+  await page.keyboard.press("End");
+  assert.equal(await demoLevel.inputValue(), "100");
   await page.getByText("A little softer").waitFor();
   await button("Pause visuals").click();
   await button("Resume visuals").click();
@@ -429,6 +428,7 @@ async function checkPage(page: Page, origin: string) {
   }
   await stop.click();
   await focused(start);
+  assert.ok(await start.and(page.getByRole("button", { description: "Microphone off" })).isVisible());
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
   const storage = await page.evaluate(() => Object.keys(localStorage).sort());
   assert.deepEqual(storage, ["voice-meter-room-profiles", "voice-meter-settings"]);

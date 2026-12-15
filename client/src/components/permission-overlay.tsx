@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp, Mic, MicOff, Monitor, Play, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import type { MicrophoneError, MicrophoneStatus } from "@/hooks/use-microphone";
+import { focusAfterScreenChange } from "@/lib/screen-focus";
 import meadow from "@/assets/meadow.webp";
 import meadowTall from "@/assets/meadow-tall.webp";
 import Brand from "./brand";
@@ -34,7 +35,9 @@ export default function PermissionOverlay({
 
   useEffect(() => {
     if (deferFocus) return;
-    if (returnToDemo || status === "unsupported") tryDemo.current?.focus();
+    if (returnToDemo) return focusAfterScreenChange(tryDemo.current);
+    if (status === "stopped") return focusAfterScreenChange(action.current);
+    if (status === "unsupported") tryDemo.current?.focus();
     else if (status !== "idle") action.current?.focus();
   }, [deferFocus, returnToDemo, status]);
 
@@ -70,7 +73,8 @@ export default function PermissionOverlay({
         ) : (
           <div className="start-actions">
             {status !== "unsupported" && (
-              <button ref={action} className="action primary" onClick={onRequestPermission}>
+              <button ref={action} className="action primary" onClick={onRequestPermission}
+                aria-describedby={status === "stopped" ? "mic-off" : undefined}>
                 <Mic /> {error ? "Try microphone again" : "Start microphone"}
               </button>
             )}
@@ -80,7 +84,7 @@ export default function PermissionOverlay({
           </div>
         )}
         <p className="privacy"><ShieldCheck /> Audio stays on this device. Nothing is recorded.</p>
-        {status === "stopped" && <p className="stopped" role="status"><MicOff /> Microphone off</p>}
+        {status === "stopped" && <p id="mic-off" className="stopped" role="status"><MicOff /> Microphone off</p>}
       </div>
       {helpOpen && (
         <Dialog title="How it works" onClose={() => setHelpOpen(false)}>

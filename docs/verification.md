@@ -17,6 +17,14 @@ On Linux, install the Playwright system libraries for each engine. Firefox also 
 
 The [browser suite](../scripts/browser-check.ts) checks 16 states with axe-core rules for WCAG 2.0 and 2.1 levels A and AA. It also checks keyboard navigation, focus after interruption, all twelve themes, mute, imports, export contents, a lost bookmark, a disconnected health endpoint and offline credits. Automated rules cannot certify accessibility.
 
+### Check the transition with a screen reader
+
+1. Turn on the screen reader before opening the meter. Tab to Try demo and press Enter.
+2. Listen for the demo slider, its initial value of 43 and the microphone-off description. Press End and Home without tabbing away. The value should reach 100 and then 0. The classroom message should change each time.
+3. Exit the demo. Start the microphone on a test device, pause the display, resume and stop. Check that the microphone state is clear at both ends of the session. Cancel a pending request and confirm that focus returns to Start microphone.
+
+On Linux with Orca 46.1, the demo initially stayed in browse mode and End skipped the slider in both Chromium and Firefox. Waiting 80 ms before moving focus let both browsers announce the control and enter focus mode. The microphone starts and stops independently of that delay. The Chromium test used generated input and a virtual audio output.
+
 ## Where past failures are tested
 
 The short revisions identify earlier changes in this repository. Each row names the behavior to preserve as the implementation changes.
@@ -41,15 +49,15 @@ The comparison starts at `948d7b3`. The right column was measured on the upgrade
 
 | Measure | Previous | Upgraded |
 | --- | ---: | ---: |
-| Entry JavaScript, bytes | 434,168 | 205,049 |
+| Entry JavaScript, bytes | 434,168 | 205,360 |
 | Entry CSS, bytes | 59,922 | 30,029 |
 | Production packages including transitive dependencies | 336 | 75 |
 | Production advisories reported by npm | 13 | 0 |
 | All advisories reported by npm | 28 | 0 |
 | Application directory in the amd64 container, KiB from `du -sk /app` | 265,588 | 6,764 |
-| Vitest cases | 16 | 223 |
+| Vitest cases | 16 | 227 |
 
-A separate V8 run measured 1,015 of 1,208 lines (84.0%) and 674 of 960 branches (70.2%) in the TypeScript under `client/src` and `server`. This excludes test files and the browser suite. To reproduce in a disposable checkout, install `@vitest/coverage-v8` matching the locked Vitest version, then run the following command.
+A separate V8 run measured 1,020 of 1,215 lines (84.0%) and 688 of 968 branches (71.1%) in the TypeScript under `client/src` and `server`. This excludes test files and the browser suite. To reproduce in a disposable checkout, install `@vitest/coverage-v8` matching the locked Vitest version, then run the following command.
 
 ```sh
 npm test -- --coverage.enabled --coverage.provider=v8 \
