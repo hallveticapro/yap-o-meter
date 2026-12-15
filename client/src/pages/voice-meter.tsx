@@ -26,7 +26,7 @@ export default function VoiceMeter() {
   const deviceMotion = usePrefersReducedMotion();
   const mic = useMicrophone(settings.sensitivity, settings.threshold);
   const paused = mic.isPaused || mic.isCalibrating || review !== null;
-  const { playCue, previewCue, stopCue, muted, soundError } = useSoundCues(mic.audioContext, settings, paused);
+  const { playCue, previewCue, previewing, stopCue, muted, soundError } = useSoundCues(mic.audioContext, settings, paused);
   const calibrationRun = useRef(0);
 
   const updateSettings = useCallback((change: Partial<VoiceMeterSettings>) => {
@@ -83,7 +83,7 @@ export default function VoiceMeter() {
           adjusting={review !== null || settingsTab !== null}
           onStart={start}
           onStop={stop}
-          onSettings={setSettingsTab}
+          onSettings={(tab) => { stopCue(); setSettingsTab(tab); }}
           onPause={mic.togglePause}
           onCalibrate={calibrate}
           onMute={() => updateSettings({
@@ -116,6 +116,8 @@ export default function VoiceMeter() {
           deviceMotion={deviceMotion}
           onStop={mic.isMicrophoneActive ? stop : undefined}
           onPreview={previewCue}
+          onStopPreview={stopCue}
+          previewing={previewing}
           soundError={soundError}
           roomProfiles={profiles}
           onProfiles={setProfiles}

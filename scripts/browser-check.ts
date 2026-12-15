@@ -9,6 +9,7 @@ import { THEMES } from "../client/src/lib/voice-meter-settings";
 interface Input {
   requests: number;
   cues: number;
+  failCue?: boolean;
   level: number;
   deny: boolean;
   pending: boolean;
@@ -28,6 +29,7 @@ function syntheticMicrophone() {
   window.meterTest = input;
   const createSource = AudioContext.prototype.createBufferSource;
   AudioContext.prototype.createBufferSource = function () {
+    if (input.failCue) throw new DOMException("Audio output unavailable", "NotSupportedError");
     input.cues++;
     return createSource.call(this);
   };
@@ -184,11 +186,27 @@ async function checkPage(page: Page, origin: string) {
   assert.equal(await tab("Themes").getAttribute("aria-selected"), "true");
   await tab("Sound").click();
   await checkAccessibility(page, "Sound");
+  await page.evaluate(() => { window.meterTest.failCue = true; });
+  await button("Preview sound").click();
+  const error = page.getByRole("alert").filter({ hasText: /sound couldn’t play/i });
+  await error.waitFor();
+  await page.waitForFunction(() => {
+    const message = document.querySelector('[role="alert"]')!;
+    const notice = message.getBoundingClientRect();
+    const panel = message.closest('[role="tabpanel"]')!.getBoundingClientRect();
+    return notice.top >= panel.top - 1 && notice.bottom <= panel.bottom + 1;
+  });
+  await page.evaluate(() => { window.meterTest.failCue = false; });
   for (const sound of ["Three dings", "Gentle chime", "School bell", "Soft shush"]) {
     const before = await cues();
     await button(sound).click();
     await button("Preview sound").click();
     await page.waitForFunction((previous) => window.meterTest.cues > previous, before);
+    assert.ok(await error.isHidden());
+    if (sound === "School bell") {
+      await button("Stop preview").click();
+      await button("Preview sound").waitFor();
+    }
   }
   await page.getByRole("slider", { name: "Alert volume" }).press("Home");
   assert.ok(await button("Preview sound").isDisabled());

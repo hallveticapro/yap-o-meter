@@ -466,6 +466,28 @@ describe("useMicrophone", () => {
     expect(result.current.volumeLevel).toBeGreaterThan(0);
   });
 
+  it("gives a quiet room the same decay time across displays and irregular analyser reads", async () => {
+    const { result } = renderHook(() => useMicrophone());
+    await act(async () => { await result.current.requestPermission(); });
+    const analyser = MockAudioContext.instances[0].analyser;
+    let residual = 0;
+    analyser.getByteFrequencyData.mockImplementation((bins) => {
+      residual *= analyser.smoothingTimeConstant;
+      return bins.fill(Math.round(255 * residual));
+    });
+    await frame(0);
+    for (const times of [[50, 100, 150, 200], [275, 350, 400], [600]]) {
+      residual = 1;
+      for (const time of times) await frame(time);
+      expect(residual).toBeCloseTo(0.8 ** 12, 8);
+    }
+    act(() => { result.current.togglePause(); });
+    act(() => { result.current.togglePause(); });
+    residual = 1;
+    await frame(6000);
+    expect(result.current.volumeLevel).toBe(0);
+  });
+
   it("skips hidden-tab samples and resumes when visible", async () => {
     const { result } = renderHook(() => useMicrophone());
     await act(async () => { await result.current.requestPermission(); });

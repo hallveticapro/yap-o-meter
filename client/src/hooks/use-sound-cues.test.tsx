@@ -55,10 +55,29 @@ describe("teacher sound controls", () => {
     vi.stubGlobal("AudioContext", vi.fn(function () { return context; }));
     const { result } = setup();
     act(() => { void result.current.previewCue(); });
+    expect(result.current.previewing).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current.previewing).toBe(false);
     expect(result.current.soundError).toBe(true);
     expect(context.close).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("offers a way to stop previews, including after a late end from an older sound", async () => {
+    const context = new AudioContextMock();
+    const { result } = setup(context);
+    await act(async () => { await result.current.previewCue(); });
+    const oldEnd = context.sources[0].onended!;
+    expect(result.current.previewing).toBe(true);
+    act(() => { result.current.stopCue(); });
+    expect(context.sources[0].stop).toHaveBeenCalledOnce();
+    expect(result.current.previewing).toBe(false);
+    await act(async () => { await result.current.previewCue(); });
+    act(() => { oldEnd(); });
+    expect(result.current.previewing).toBe(true);
+    act(() => { context.sources[1].onended!(); });
+    expect(result.current.previewing).toBe(false);
+    expect(context.close).not.toHaveBeenCalled();
   });
 
   it("lets a manual preview finish before accepting another automatic cue", async () => {

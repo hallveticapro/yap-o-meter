@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight, BookOpen, Check, Coffee, DoorOpen, GraduationCap, Headphones,
   Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2,
@@ -35,6 +35,8 @@ interface SettingsSidebarProps {
   deviceMotion: boolean;
   onStop?: () => void;
   onPreview: () => void;
+  onStopPreview: () => void;
+  previewing: boolean;
   soundError: boolean;
   roomProfiles: RoomProfile[];
   onProfiles: (profiles: RoomProfile[]) => boolean;
@@ -103,12 +105,17 @@ function Credits() {
 
 export default function SettingsSidebar({
   initialTab, onClose, settings, onChange, onApplyPreset, onCalibrate, canCalibrate,
-  deviceMotion, onStop, onPreview, soundError, roomProfiles, onProfiles, warning,
+  deviceMotion, onStop, onPreview, onStopPreview, previewing, soundError, roomProfiles, onProfiles, warning,
 }: SettingsSidebarProps) {
   const [tab, setTab] = useState(initialTab);
   const peak = maximumLevel(settings.sensitivity);
   const tabList = useRef<HTMLDivElement>(null);
+  const soundNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (soundError) soundNotice.current?.scrollIntoView({ block: "nearest" });
+  }, [soundError, tab]);
   const selectTab = (index: number) => {
+    if (index !== tab && previewing) onStopPreview();
     setTab(index);
     tabList.current?.querySelectorAll("button")[index]?.focus();
   };
@@ -222,10 +229,13 @@ export default function SettingsSidebar({
               ))}
             </div>
             <Range title="Alert volume" value={settings.alertVolume} onChange={(alertVolume) => onChange({ alertVolume })} />
-            <button className="action secondary" disabled={!settings.enableAlerts || settings.alertVolume === 0} onClick={onPreview}>
-              <Headphones /> Preview sound
+            <button className="action secondary" disabled={!settings.enableAlerts || settings.alertVolume === 0}
+              onClick={previewing ? onStopPreview : onPreview}>
+              {previewing ? <><Square fill="currentColor" /> Stop preview</> : <><Headphones /> Preview sound</>}
             </button>
-            {soundError && <p role="alert" className="notice error">Sound couldn’t play. Check your browser’s audio settings.</p>}
+            {soundError && (
+              <p ref={soundNotice} role="alert" className="notice error">Sound couldn’t play. Check your browser’s audio settings.</p>
+            )}
             {(!settings.enableAlerts || settings.alertVolume === 0) && <p>Alerts are muted. The visual cue will still appear.</p>}
           </section>
         )}

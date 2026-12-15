@@ -14,6 +14,7 @@ export function useSoundCues(
     context: AudioContext | null;
   } | null>(null);
   const generation = useRef(0);
+  const [previewing, setPreviewing] = useState(false);
   const [soundError, setSoundError] = useState(false);
   const muted = !enableAlerts || alertVolume === 0;
 
@@ -21,6 +22,7 @@ export function useSoundCues(
     const current = preview.current;
     if (!current) return;
     preview.current = null;
+    setPreviewing(false);
     current.player.stop();
     if (current.context) void current.context.close().catch(() => {});
   }, []);
@@ -71,6 +73,7 @@ export function useSoundCues(
       }
       const current = { context, player };
       preview.current = current;
+      setPreviewing(true);
       const played = await player.play(alertSound, alertVolume, clearPreview);
       if (!played && preview.current === current) {
         clearPreview();
@@ -84,5 +87,5 @@ export function useSoundCues(
     }
   }, [alertSound, alertVolume, clearPreview, livePlayer, muted, stopCue]);
 
-  return { muted, playCue, previewCue, stopCue, soundError };
+  return { muted, playCue, previewCue, previewing, stopCue, soundError };
 }

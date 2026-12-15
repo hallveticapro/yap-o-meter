@@ -178,9 +178,12 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     const sample = (timestamp: number) => {
       session.frame = null;
       if (sessionRef.current !== session || session.paused || document.hidden) return;
-      if (timestamp - lastSample >= 1000 / 30) {
+      const elapsed = timestamp - lastSample;
+      if (elapsed >= 1000 / 30) {
         lastSample = timestamp;
         try {
+          const equivalentFramesAt60Hz = elapsed * 60 / 1000;
+          session.analyser!.smoothingTimeConstant = 0.8 ** equivalentFramesAt60Hz;
           session.analyser!.getByteFrequencyData(data);
         } catch {
           void endSession("error", {
@@ -262,7 +265,6 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
         }
         session.analyser = context.createAnalyser();
         session.analyser.fftSize = 256;
-        session.analyser.smoothingTimeConstant = 0.8;
         session.source = context.createMediaStreamSource(stream);
         session.source.connect(session.analyser);
         const interrupt = () => {
