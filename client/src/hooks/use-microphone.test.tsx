@@ -294,6 +294,33 @@ describe("useMicrophone", () => {
     expect(capture.track.stop).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["NotSupportedError", /another browser/i],
+    ["NotFoundError", /connect or select/i],
+    ["AbortError", /another app/i],
+    ["NotReadableError", /another app/i],
+    ["TimeoutError", /audio settings/i],
+  ] as const)("explains how to recover from %s without leaking system details", async (name, advice) => {
+    getUserMedia.mockRejectedValueOnce(new DOMException("Private system detail", name));
+    const { result } = renderHook(() => useMicrophone());
+    await act(async () => { expect(await result.current.requestPermission()).toBe(false); });
+    expect(result.current.permissionError?.message).toMatch(advice);
+    expect(JSON.stringify(result.current.permissionError)).not.toContain("Private system detail");
+    expect(result.current.isMicrophoneActive).toBe(false);
+    expect(MockAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(0);
+  });
+
+  it("identifies an insecure page before attempting any capture", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const { result } = renderHook(() => useMicrophone());
+    await act(async () => { expect(await result.current.requestPermission()).toBe(false); });
+    expect(result.current.status).toBe("unsupported");
+    expect(result.current.permissionError?.title).toMatch(/HTTPS/);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(MockAudioContext.instances).toHaveLength(0);
+  });
+
   it("handles unavailable browser APIs without requesting capture", async () => {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     const { result } = renderHook(() => useMicrophone());

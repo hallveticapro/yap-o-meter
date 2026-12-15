@@ -10,6 +10,7 @@ interface Input {
   requests: number;
   cues: number;
   failCue?: boolean;
+  unsupported?: boolean;
   level: number;
   deny: boolean;
   pending: boolean;
@@ -38,6 +39,7 @@ function syntheticMicrophone() {
       async getUserMedia() {
         input.requests++;
         if (input.deny) throw new DOMException("Denied", "NotAllowedError");
+        if (input.unsupported) throw new DOMException("Capture unavailable", "NotSupportedError");
         if (input.pending) await new Promise<void>((resolve) => { input.grant = resolve; });
         const context = new AudioContext();
         const output = context.createMediaStreamDestination();
@@ -313,6 +315,14 @@ async function checkPage(page: Page, origin: string) {
   await start.click();
   await page.getByText("Microphone access is blocked").waitFor();
   await focused(button("Try microphone again"));
+  const originalSize = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 480 });
+  await checkAccessibility(page, "Blocked microphone on a small phone");
+  for (const target of [button("Try demo"), page.getByText(/audio stays on this device/i)]) {
+    const bounds = await target.boundingBox();
+    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 480, `Hidden after denial: ${target}`);
+  }
+  await page.setViewportSize(originalSize);
   await page.evaluate(() => { Object.assign(window.meterTest, { deny: false, pending: true }); });
   await button("Try microphone again").click();
   await focused(button("Cancel"));
@@ -411,6 +421,14 @@ async function checkPage(page: Page, origin: string) {
   await page.getByRole("dialog").getByRole("button", { name: "Stop mic" }).press("Enter");
   await focused(start);
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
+  await page.evaluate(() => { window.meterTest.unsupported = true; });
+  await start.click();
+  await page.getByText("Microphone not supported").waitFor();
+  await focused(button("Try demo"));
+  const attempts = await requests();
+  await button("Try demo").click();
+  await button("Exit demo").click();
+  assert.equal(await requests(), attempts);
   console.log("Passed permission races, live input, pause, calibration, reduced motion, projector and stop.");
 
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);

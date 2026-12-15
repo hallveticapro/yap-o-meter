@@ -48,14 +48,21 @@ interface MicrophoneSession {
   closing: Promise<void> | null;
 }
 
-function getMicrophoneError(error: unknown): MicrophoneError & { status: "denied" | "error" } {
+const unsupportedMicrophone = {
+  title: "Microphone not supported",
+  message: "Try the demo or open this page in another browser.",
+};
+
+function getMicrophoneError(error: unknown): MicrophoneError & { status: "denied" | "error" | "unsupported" } {
   if (error instanceof DOMException) {
+    if (error.name === "NotSupportedError") {
+      return { status: "unsupported", ...unsupportedMicrophone };
+    }
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
       return {
         status: "denied",
         title: "Microphone access is blocked",
-        message:
-          "Allow microphone access in your browser or device settings, then try starting the meter again.",
+        message: "Allow the microphone in your browser or device settings, then try again.",
       };
     }
     if (error.name === "NotFoundError") {
@@ -215,12 +222,13 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     if (existing) return existing.start ?? Promise.resolve(existing.active);
     if (!mountedRef.current) return Promise.resolve(false);
     const AudioContextConstructor = audioContextConstructor();
-    if (!navigator.mediaDevices?.getUserMedia || !AudioContextConstructor) {
+    const insecure = window.isSecureContext === false;
+    if (insecure || !navigator.mediaDevices?.getUserMedia || !AudioContextConstructor) {
       setStatus("unsupported");
-      setPermissionError({
-        title: "Microphone is not supported here",
-        message: "Use a modern browser with microphone support and load the app over HTTPS.",
-      });
+      setPermissionError(insecure ? {
+        title: "Microphone access needs HTTPS",
+        message: "Open the secure address or try the demo here.",
+      } : unsupportedMicrophone);
       return Promise.resolve(false);
     }
 

@@ -51,13 +51,12 @@ export default function PermissionOverlay({
       </nav>
       <div className="welcome-content">
         <h1><Brand large /></h1>
-        <p className="intro">See your classroom’s volume in real time.</p>
-        {error && (
+        {error ? (
           <div className="notice error" role="alert">
             <strong>{error.title}</strong>
             <p>{error.message}</p>
           </div>
-        )}
+        ) : <p className="intro">See your classroom’s volume in real time.</p>}
         {starting ? (
           <div className="start-pending">
             <p role="status">{status === "connecting"

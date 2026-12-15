@@ -372,7 +372,8 @@ svg.lucide {
 
 .welcome-content .notice {
   max-width: min(32rem, 55vw);
-  margin-top: 24px;
+  margin-top: clamp(12px, 3svh, 24px);
+  text-wrap: balance;
 }
 
 .welcome-content .notice strong {
@@ -399,11 +400,7 @@ svg.lucide {
 
 @media (max-aspect-ratio: 6/5) {
   .welcome-scene img {
-    object-position: center bottom;
-  }
-
-  .welcome-content {
-    padding-bottom: max(26svh, 38vw);
+    object-position: center calc(100% + clamp(0px, 55vw - 26svh, 16vw));
   }
 
   .welcome-content .notice {
@@ -450,6 +447,10 @@ svg.lucide {
   }
 }
 
+@media (max-height: 650px) {
+  .welcome-content .notice { padding: 10px 14px; font-size: .96rem; }
+}
+
 @media (max-height: 540px) and (orientation: landscape) {
   .welcome-tools { padding: 10px 14px 0; }
   .welcome-tools .tool-button { padding: 10px 14px; font-size: .9rem; min-height: 44px; }
@@ -469,8 +470,12 @@ svg.lucide {
   .privacy { margin-top: 15px; }
 }
 
+@media (max-aspect-ratio: 6/5) {
+  .welcome-content { padding-bottom: max(26svh, 38vw); }
+}
+
 @media (max-width: 380px) and (max-height: 650px) {
-  .welcome-content { padding-block: 10px 31svh; }
+  .welcome-content { padding-top: 10px; }
   .intro, .privacy { margin-top: 14px; }
   .start-actions { margin-top: 18px; gap: 10px; }
   .start-actions .action { min-height: 50px; }
