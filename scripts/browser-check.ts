@@ -124,7 +124,15 @@ async function checkPage(page: Page, origin: string) {
     }
   });
   await page.addInitScript(syntheticMicrophone);
-  await page.goto(origin);
+  await page.goto(new URL("/index.html?from=bookmark#meter", origin).href);
+  await page.getByRole("heading").first().waitFor();
+  assert.ok(await page.getByRole("button", { name: "Start microphone" }).isVisible(), "A bookmarked index should open the classroom");
+  assert.equal(await page.evaluate(() => window.meterTest.requests), 0);
+  await page.goto(new URL("/lost-link", origin).href);
+  await page.getByRole("heading", { name: "Page not found" }).waitFor();
+  assert.equal(await page.evaluate(() => window.meterTest.requests), 0);
+  await page.getByRole("link", { name: "Back to the meter" }).click();
+  await page.waitForURL(new URL("/", origin).href);
   await page.evaluate(axe.source);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const tab = (name: string) => page.getByRole("tab", { name });
