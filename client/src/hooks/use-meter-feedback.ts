@@ -5,18 +5,19 @@ interface MeterInput {
   level: number;
   threshold: number;
   suspended: boolean;
+  adjusting: boolean;
   showHistory: boolean;
   onCue: () => void;
 }
 
-export function useMeterFeedback({ level, threshold, suspended, showHistory, onCue }: MeterInput) {
+export function useMeterFeedback({ level, threshold, suspended, adjusting, showHistory, onCue }: MeterInput) {
   const [history, setHistory] = useState<number[]>([]);
   const [overLimit, setOverLimit] = useState(false);
   const [hidden, setHidden] = useState(document.hidden);
   const latest = useRef({ level, onCue });
   const lastCue = useRef(-Infinity);
   const cueReady = useRef(true);
-  const paused = suspended || hidden;
+  const paused = suspended || adjusting || hidden;
   const loud = level > threshold;
   const settled = level <= Math.max(0, threshold - ALERT_RESET_MARGIN);
 
@@ -44,15 +45,18 @@ export function useMeterFeedback({ level, threshold, suspended, showHistory, onC
   }, [paused, showHistory]);
 
   useEffect(() => {
-    setOverLimit(false);
     cueReady.current = true;
   }, [threshold, paused]);
 
   useEffect(() => {
-    if (paused || overLimit === loud) return;
+    if (paused) {
+      setOverLimit(adjusting && loud);
+      return;
+    }
+    if (overLimit === loud) return;
     const timer = setTimeout(() => setOverLimit(loud), loud ? 300 : 500);
     return () => clearTimeout(timer);
-  }, [loud, overLimit, paused, threshold]);
+  }, [adjusting, loud, overLimit, paused, threshold]);
 
   useEffect(() => {
     if (paused) return;

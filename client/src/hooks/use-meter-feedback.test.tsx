@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMeterFeedback } from "./use-meter-feedback";
 
 function setup(level = 40) {
-  const props = { level, threshold: 70, suspended: false, showHistory: true, onCue: vi.fn() };
+  const props = { level, threshold: 70, suspended: false, adjusting: false, showHistory: true, onCue: vi.fn() };
   const hook = renderHook(useMeterFeedback, { initialProps: props });
   const change = (changes: Partial<typeof props>) => {
     Object.assign(props, changes);
@@ -146,6 +146,24 @@ describe("live classroom feedback", () => {
     expect(result.current.overLimit).toBe(false);
     expect(props.onCue).not.toHaveBeenCalled();
     change({ suspended: false });
+    tick(799);
+    expect(props.onCue).not.toHaveBeenCalled();
+    tick(1);
+    expect(props.onCue).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the visible level warning when a teacher closes settings in a loud room", () => {
+    const { change, props, result } = setup(60);
+    change({ adjusting: true, level: 100 });
+    tick(3000);
+    expect(result.current.history).toEqual([]);
+    expect(props.onCue).not.toHaveBeenCalled();
+    expect(result.current.overLimit).toBe(true);
+    change({ threshold: 100 });
+    expect(result.current.overLimit).toBe(false);
+    change({ threshold: 92 });
+    change({ adjusting: false });
+    expect(result.current.overLimit).toBe(true);
     tick(799);
     expect(props.onCue).not.toHaveBeenCalled();
     tick(1);
