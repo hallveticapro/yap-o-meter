@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import path from "node:path";
 import axe from "axe-core";
-import { chromium, firefox, webkit, type Page } from "playwright";
+import { chromium, firefox, webkit, type Locator, type Page } from "playwright";
 import { createApp, serveStatic } from "../server/app";
 import { THEMES } from "../client/src/lib/voice-meter-settings";
 
@@ -143,6 +143,10 @@ async function checkPage(page: Page, origin: string) {
   const requests = () => page.evaluate(() => window.meterTest.requests);
   const cues = () => page.evaluate(() => window.meterTest.cues);
   const setLevel = (level: number) => page.evaluate((value) => { window.meterTest.level = value; }, level);
+  const focused = async (target: Locator) => {
+    await target.waitFor();
+    assert.ok(await target.evaluate((el) => document.activeElement === el), `Expected focus on ${target}`);
+  };
 
   await start.waitFor();
   assert.deepEqual(failures, []);
@@ -155,7 +159,8 @@ async function checkPage(page: Page, origin: string) {
   await page.keyboard.press("Escape");
   assert.ok(await button("How it works").evaluate((el) => document.activeElement === el));
 
-  await button("Try demo").click();
+  await button("Try demo").press("Enter");
+  await focused(page.getByRole("slider", { name: "Demo volume" }));
   await page.getByRole("slider", { name: "Demo volume" }).press("End");
   await page.getByText("A little softer").waitFor();
   await button("Pause visuals").click();
@@ -175,6 +180,7 @@ async function checkPage(page: Page, origin: string) {
   await button("Bouncing Balls").click();
   await done.click();
   await button("Exit demo").click();
+  await focused(button("Try demo"));
   assert.equal(await requests(), 0);
   assert.equal(await cues(), 0);
 
@@ -257,14 +263,18 @@ async function checkPage(page: Page, origin: string) {
   await page.evaluate(() => { window.meterTest.deny = true; });
   await start.click();
   await page.getByText("Microphone access is blocked").waitFor();
+  await focused(button("Try microphone again"));
   await page.evaluate(() => { Object.assign(window.meterTest, { deny: false, pending: true }); });
   await button("Try microphone again").click();
+  await focused(button("Cancel"));
   await button("Cancel").click();
+  await focused(start);
   await page.evaluate(() => { window.meterTest.grant?.(); });
   await page.waitForFunction(() => window.meterTest.stream?.getTracks()[0].readyState === "ended");
   await page.evaluate(() => { window.meterTest.pending = false; });
   await start.click();
   await stop.waitFor();
+  await focused(page.getByText("Mic on", { exact: true }));
   assert.equal(await requests(), 3);
   await checkAccessibility(page, "Live meter");
   await settings.click();
@@ -280,6 +290,7 @@ async function checkPage(page: Page, origin: string) {
   await setLevel(36);
   await button("Try again").click();
   await button("Apply").click();
+  await focused(page.getByText("Mic on", { exact: true }));
   const limit = await page.evaluate(() => JSON.parse(localStorage.getItem("voice-meter-settings")!).threshold);
   assert.ok(limit >= 59 && limit <= 63);
   const previous = await cues();
@@ -314,12 +325,18 @@ async function checkPage(page: Page, origin: string) {
       `Activity selector at ${width}×${height} has ${clearance.inset}px inset and ${clearance.gap}px text clearance`);
   }
   await stop.click();
-  await start.waitFor();
+  await focused(start);
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
   const storage = await page.evaluate(() => Object.keys(localStorage).sort());
   assert.deepEqual(storage, ["voice-meter-room-profiles", "voice-meter-settings"]);
   assert.doesNotMatch(await stored(), /volumeHistory|volumeLevel|samples|averageNoise|rawAudio/);
   assert.equal(await cues(), previous + 1);
+  await start.press("Enter");
+  await stop.waitFor();
+  await settings.press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Stop mic" }).press("Enter");
+  await focused(start);
+  assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
   console.log("Passed permission races, live input, pause, calibration, reduced motion, projector and stop.");
 
   if (page.context().browser()?.browserType().name() === "chromium") {

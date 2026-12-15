@@ -20,7 +20,8 @@ export default function VoiceMeter() {
   const [profiles, setProfiles, profileWarning] = useLocalStorage<RoomProfile[]>(
     "voice-meter-room-profiles", [], sanitizeRoomProfiles, "shared",
   );
-  const [demo, setDemo] = useState(false);
+  const [demoState, setDemoState] = useState<"idle" | "active" | "ended">("idle");
+  const demo = demoState === "active";
   const [settingsTab, setSettingsTab] = useState<number | null>(null);
   const [review, setReview] = useState<CalibrationSuggestion | "interrupted" | null>(null);
   const deviceMotion = usePrefersReducedMotion();
@@ -35,7 +36,7 @@ export default function VoiceMeter() {
 
   const start = () => {
     stopCue();
-    setDemo(false);
+    setDemoState("idle");
     setSettingsTab(null);
     void mic.requestPermission();
   };
@@ -44,9 +45,9 @@ export default function VoiceMeter() {
     calibrationRun.current++;
     setSettingsTab(null);
     setReview(null);
-    setDemo(false);
     stopCue();
-    if (!demo) void mic.stopMicrophone();
+    if (demo) setDemoState("ended");
+    else void mic.stopMicrophone();
   };
 
   useEffect(() => {
@@ -97,7 +98,8 @@ export default function VoiceMeter() {
         <PermissionOverlay
           onRequestPermission={start}
           onCancel={stop}
-          onDemo={() => setDemo(true)}
+          onDemo={() => setDemoState("active")}
+          returnToDemo={demoState === "ended"}
           onSettings={() => setSettingsTab(0)}
           status={mic.status}
           error={mic.permissionError}

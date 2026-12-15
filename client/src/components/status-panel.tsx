@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   AudioLines, ChartNoAxesCombined, ChevronDown, Maximize, Mic, MicOff, Minimize,
   Palette, Pause, Play, ScanLine, Settings, Square, Volume2, VolumeX, X,
@@ -52,6 +52,12 @@ export default function StatusPanel({
 }: StatusPanelProps) {
   const [demoLevel, setDemoLevel] = useState(43);
   const [demoPaused, setDemoPaused] = useState(false);
+  const demoSlider = useRef<HTMLInputElement>(null);
+  const micStatus = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const target = demo ? demoSlider.current : micStatus.current;
+    target?.focus();
+  }, [demo, calibrating]);
   const { displayMode, enter, exit } = useDisplayMode();
   const level = demo ? demoLevel : volume;
   const paused = demo ? demoPaused : isPaused;
@@ -72,7 +78,7 @@ export default function StatusPanel({
     <main className={`session scene-${theme} ${displayMode ? "projecting" : ""} ${warning ? "over-limit" : ""}`}>
       <header className="session-top">
         {!displayMode && <Brand />}
-        <span className={demo ? "mic-status demo" : "mic-status"}>
+        <span id="mic-status" ref={micStatus} tabIndex={-1} className={demo ? "mic-status demo" : "mic-status"}>
           {demo ? <MicOff /> : <Mic />} {status}
         </span>
         <div className="header-buttons">
@@ -151,7 +157,8 @@ export default function StatusPanel({
           {demo ? (
             <div className="demo-controls">
               <label htmlFor="demo-level"><AudioLines /> Demo volume</label>
-              <input id="demo-level" type="range" min={0} max={100} value={demoLevel} disabled={paused}
+              <input id="demo-level" ref={demoSlider} aria-describedby="mic-status"
+                type="range" min={0} max={100} value={demoLevel} disabled={paused}
                 onChange={(event) => setDemoLevel(event.currentTarget.valueAsNumber)}
                 style={{ backgroundSize: `${demoLevel}% 6px` }} />
             </div>

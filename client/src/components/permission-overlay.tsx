@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleHelp, Mic, MicOff, Monitor, Play, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import type { MicrophoneError, MicrophoneStatus } from "@/hooks/use-microphone";
 import meadow from "@/assets/meadow.webp";
@@ -10,6 +10,7 @@ interface PermissionOverlayProps {
   onRequestPermission: () => void;
   onCancel: () => void;
   onDemo: () => void;
+  returnToDemo: boolean;
   onSettings: () => void;
   status: MicrophoneStatus;
   error: MicrophoneError | null;
@@ -19,12 +20,20 @@ export default function PermissionOverlay({
   onRequestPermission,
   onCancel,
   onDemo,
+  returnToDemo,
   onSettings,
   status,
   error,
 }: PermissionOverlayProps) {
   const [helpOpen, setHelpOpen] = useState(false);
+  const action = useRef<HTMLButtonElement>(null);
+  const tryDemo = useRef<HTMLButtonElement>(null);
   const starting = status === "starting" || status === "connecting";
+
+  useEffect(() => {
+    if (returnToDemo || status === "unsupported") tryDemo.current?.focus();
+    else if (status !== "idle") action.current?.focus();
+  }, [returnToDemo, status]);
 
   return (
     <main className="welcome">
@@ -54,16 +63,16 @@ export default function PermissionOverlay({
             <p role="status">{status === "connecting"
               ? "Microphone on. Starting the meter…"
               : "Allow microphone access in your browser to begin."}</p>
-            <button className="action secondary" onClick={onCancel}>Cancel</button>
+            <button ref={action} className="action secondary" onClick={onCancel}>Cancel</button>
           </div>
         ) : (
           <div className="start-actions">
             {status !== "unsupported" && (
-              <button className="action primary" onClick={onRequestPermission}>
+              <button ref={action} className="action primary" onClick={onRequestPermission}>
                 <Mic /> {error ? "Try microphone again" : "Start microphone"}
               </button>
             )}
-            <button className="action secondary" onClick={onDemo}>
+            <button ref={tryDemo} className="action secondary" onClick={onDemo}>
               <Play fill="currentColor" /> Try demo
             </button>
           </div>
