@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { ParticleField } from "./audio-themes";
+import { limitHeight, ParticleField } from "./audio-themes";
 
 describe("classroom particles", () => {
+  it("keeps steady bounces under the matching limit and clears it for a louder class", () => {
+    for (const [width, height] of [[1280, 410], [1440, 125], [320, 110], [320, 650], [3840, 1660]]) {
+      for (const rate of [24, 60, 120]) {
+        for (const level of [0, 10, 42, 58, 70, 82, 92, 100]) {
+          const field = new ParticleField();
+          const scale = field.resize(width, height)!;
+          const mark = limitHeight(scale, level);
+          expect(mark).toBeGreaterThanOrEqual(20);
+          expect(mark).toBeLessThanOrEqual(height - 20);
+          let high = 0;
+          for (let i = 0; i < rate * 2; i++) {
+            field.step(level, 1 / rate);
+            for (const p of field.particles) high = Math.max(high, height - p.y + p.radius);
+          }
+          expect(high).toBeLessThanOrEqual(mark + 0.001);
+          if (level >= 10) expect(high).toBeGreaterThan(limitHeight(scale, level - 5));
+        }
+      }
+    }
+  });
+
   it("leaves space between neighboring sprites when the room is quiet", () => {
     const field = new ParticleField();
     for (const [width, height] of [[1280, 395], [320, 490], [820, 120], [1366, 440]]) {

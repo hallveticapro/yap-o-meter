@@ -12,16 +12,31 @@ interface Particle {
   sprite: number;
 }
 
+export interface BounceScale {
+  rest: number;
+  travel: number;
+}
+
+const GUIDE_CLEARANCE = 24;
+
+export function limitHeight(scale: BounceScale, level: number) {
+  return scale.rest + scale.travel * (level / 100);
+}
+
 export class ParticleField {
   readonly particles: Particle[] = [];
   private width = 0;
   private height = 0;
+  private travel = 0;
 
   resize(width: number, height: number) {
     if (width <= 0 || height <= 0) return;
     const diameter = Math.min(116, width / 6, height * 0.37);
     const count = clamp(Math.round(width / diameter), 7, 42);
     const spacing = width / count;
+    const spriteSize = Math.min(diameter, spacing * 0.94);
+    const rest = Math.max(GUIDE_CLEARANCE, spriteSize);
+    this.travel = Math.max(0, height - rest - GUIDE_CLEARANCE);
     const reflow = count !== this.particles.length;
 
     this.particles.length = Math.min(count, this.particles.length);
@@ -30,13 +45,13 @@ export class ParticleField {
       this.particles.push({
         x: 0, y: 0, radius: 0, vx: 0, vy: 0,
         delay: index * 0.11 % 0.52,
-        scale: 0.72 + Math.random() * 0.28,
-        tilt: (Math.random() - 0.5) * 0.55,
+        scale: index % 5 === 2 ? 1 : 0.72 + Math.random() * 0.28,
+        tilt: Math.random() - 0.5,
         sprite: index % 6,
       });
     }
     for (const [index, item] of this.particles.entries()) {
-      const radius = Math.min(diameter, spacing * 0.94) * item.scale / 2;
+      const radius = spriteSize * item.scale / 2;
       const initial = item.radius === 0;
       const x = reflow ? (index + 0.5) * spacing : item.x * width / this.width;
       const fromFloor = initial ? 0 : (this.height - item.y - item.radius) / this.height;
@@ -50,6 +65,7 @@ export class ParticleField {
     }
     this.width = width;
     this.height = height;
+    return { rest, travel: this.travel };
   }
 
   step(level: number, elapsed: number) {
@@ -73,7 +89,8 @@ export class ParticleField {
       if (p.y >= floor && p.vy >= 0) {
         p.delay -= dt;
         if (bouncing && p.delay <= 0) {
-          const lift = (this.height - 2 * p.radius) * (level / 100) * (0.68 + Math.random() * 0.32);
+          const amplitude = p.scale === 1 ? 1 : 0.68 + Math.random() * 0.32;
+          const lift = this.travel * (level / 100) * amplitude;
           p.vy = -Math.sqrt(2 * gravity * lift);
           p.vx += (Math.random() - 0.5) * spacing * 0.55;
         }

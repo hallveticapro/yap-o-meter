@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CanvasVisualizer from "./canvas-visualizer";
 
@@ -85,20 +85,46 @@ describe("classroom canvas", () => {
     expect(frames.size).toBe(0);
   });
 
+  it.each([0, 0.9999])("keeps sticker corners within the guide at extreme tilts (%s)", (random) => {
+    vi.spyOn(Math, "random").mockReturnValue(random);
+    render(<CanvasVisualizer {...props} theme="math" volumeLevel={42} />);
+    fireEvent.click(screen.getByRole("button"), { clientX: 500, clientY: 420 });
+    drawFrame();
+    const angles = context.rotate.mock.calls.map(([angle]) => Math.abs(angle));
+    expect(Math.max(...angles)).toBeGreaterThan(0);
+    expect(Math.max(...angles)).toBeLessThanOrEqual(Math.PI / 30);
+  });
+
+  it("repositions the guide when the limit or play area changes and hides it on pause", () => {
+    const { rerender } = render(<CanvasVisualizer {...props} limit={0} />);
+    const mark = (level: number) => parseFloat(screen.getByText(`${level}%`).parentElement!.style.bottom);
+    expect(mark(0)).toBeGreaterThan(80);
+    rerender(<CanvasVisualizer {...props} limit={100} />);
+    expect(mark(100)).toBeGreaterThan(500);
+    expect(mark(100)).toBeLessThan(580);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(240);
+    act(resize);
+    expect(mark(100)).toBeLessThan(240);
+    rerender(<CanvasVisualizer {...props} limit={100} isPaused />);
+    expect(screen.queryByText("100%")).toBeNull();
+    rerender(<CanvasVisualizer {...props} />);
+    expect(screen.queryByText("100%")).toBeNull();
+  });
+
   it("uses the playfield size, caps pixel work and handles height-only resizes while paused", () => {
     render(<CanvasVisualizer {...props} isPaused />);
     const canvas = screen.getByRole("img") as HTMLCanvasElement;
     expect(canvas.width).toBe(2560);
     expect(canvas.height).toBe(1160);
     sprites.mockClear();
-    resize();
+    act(resize);
     expect(sprites).not.toHaveBeenCalled();
     vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(400);
-    resize();
+    act(resize);
     expect(canvas.height).toBe(800);
     vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(3840);
     vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(2160);
-    resize();
+    act(resize);
     expect(canvas.width * canvas.height).toBeLessThanOrEqual(3_003_000);
     expect(frames.size).toBe(0);
   });

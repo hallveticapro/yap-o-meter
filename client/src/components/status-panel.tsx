@@ -145,19 +145,13 @@ export default function StatusPanel({
             {showThreshold && <div className="calm-limit" style={{ left: `${threshold}%` }} />}
           </div>
         ) : (
-          <>
-            <CanvasVisualizer
-              theme={theme}
-              volumeLevel={level}
-              isPaused={paused || calibrating}
-              disableInteractions={displayMode}
-            />
-            {showThreshold && !hideMeter && (
-              <div className="limit-line" style={{ bottom: `${threshold}%` }} aria-hidden="true">
-                <span>{threshold}%</span>
-              </div>
-            )}
-          </>
+          <CanvasVisualizer
+            theme={theme}
+            volumeLevel={level}
+            isPaused={hideMeter}
+            disableInteractions={displayMode}
+            limit={showThreshold ? threshold : undefined}
+          />
         )}
       </div>
 
