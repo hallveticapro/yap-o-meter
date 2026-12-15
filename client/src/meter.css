@@ -13,12 +13,12 @@
 
 .session {
   isolation: isolate;
+  container: meter / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 410px;
+  min-height: 100vh;
+  min-height: max(410px, 100dvh);
   background: linear-gradient(170deg, var(--sky), var(--horizon) 94%);
   --scene-text: var(--ink);
   --scene-cue: #9a302a;
@@ -28,8 +28,7 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  min-height: 0;
-  flex: 1;
+  flex: 1 0 auto;
 }
 
 .session .scene-area::before {
@@ -54,6 +53,7 @@
 
 .session-top, .session-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(10px, 1.6vw, 26px);
   color: var(--ink);
@@ -90,6 +90,9 @@
 
 .header-buttons, .control-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
   gap: 10px;
   align-items: center;
 }
@@ -204,6 +207,8 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
+  max-width: 100%;
+  text-wrap: balance;
   gap: .4em;
   padding: 7px 18px;
   border-radius: 99px;
@@ -213,6 +218,10 @@
 
 .feedback-detail button svg {
   width: 1em;
+}
+
+.limit-label {
+  white-space: nowrap;
 }
 
 .feedback-detail button:hover {
@@ -397,7 +406,7 @@
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-  .session { min-height: 310px; }
+  .session { min-height: max(310px, 100dvh); }
   .session-tools, .session-top { flex-direction: row; padding: 5px max(10px, env(safe-area-inset-right)) 5px max(10px, env(safe-area-inset-left)); }
   .session .tool-button { padding: 7px 10px; font-size: .88rem; min-height: 44px; }
   .session-top .wordmark, .history > span { display: none; }
@@ -406,13 +415,42 @@
   .projecting .scene-area { padding-top: 50px; }
   .projecting .feedback-heading { flex-direction: row; font-size: 2.4rem; }
   .feedback-detail, .feedback p, .projecting .feedback-detail { margin: 0; font-size: .93rem; }
-  .feedback-detail button { padding: 5px 12px; }
+  .feedback-detail button { padding: 5px 14px; }
   .history { width: auto; }
   .history > svg:not(.lucide) { width: 90px; }
   .demo-controls { flex: 1; min-width: 150px; gap: 6px; }
   .demo-controls label { font-size: .8rem; }
   .demo-controls label svg { display: none; }
   .control-group { width: auto; }
-  .control-group .tool-button { flex: auto; }
+  .control-group .tool-button { flex: auto; padding-inline: 5px; }
+  .playfield { min-height: 76px; }
   .calm-meter { margin-bottom: 2vh; }
+}
+
+@container meter (max-width: 58em) {
+  .control-group .long-label { display: none; }
+}
+
+@container meter (max-width: 35em) {
+  .control-group .tool-button { flex-direction: column; max-width: none; }
+  .session-tools { justify-content: center; }
+}
+
+@container meter (max-width: 15em) {
+  .session-top { justify-content: center; }
+  .session-top .header-buttons { margin: 0 auto; }
+  .session-top .tool-button { padding-block: 6px; }
+  .session-top .tool-button.danger svg { display: none; }
+  .feedback { padding-block: 12px 22px; }
+  .feedback-heading { flex-wrap: wrap; gap: 6px; }
+  .feedback-heading h1 { font-size: 1.35rem; }
+  .feedback-detail button { padding-inline: 14px; font-size: .85rem; border-radius: 24px; }
+  .feedback-detail button span { overflow-wrap: anywhere; }
+  .feedback-detail .separator { display: none; }
+  .limit-label { display: block; }
+  .demo-controls { flex-direction: column; gap: 0; }
+  .control-group .tool-button { flex: 1 0 42%; padding-block: 10px; }
+  .control-group .tool-button svg { display: none; }
+  .control-group .tool-button.primary { flex-basis: 100%; }
+  .history > svg:not(.lucide) { width: 30%; }
 }

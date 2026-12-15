@@ -112,7 +112,8 @@ export default function StatusPanel({
               <span>{activity !== "Custom" && `${activity} · `}Limit {threshold}%</span>
             ) : (
               <button onClick={() => onSettings(0)}>
-                {activity} <span>·</span> Limit {threshold}% <ChevronDown />
+                <span>{activity}<span className="separator"> · </span><span className="limit-label">Limit {threshold}%</span></span>
+                <ChevronDown />
                 <span className="sr-only">Change classroom activity or volume limit</span>
               </button>
             )}

@@ -94,6 +94,7 @@ body:has(.meter-dialog[open]) {
 }
 
 .drawer .dialog-body {
+  container: drawer / inline-size;
   height: 100dvh;
   max-height: 100dvh;
   padding-top: env(safe-area-inset-top);
@@ -373,6 +374,7 @@ input[type="range"]::-moz-range-thumb {
 
 .save-room {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -490,6 +492,25 @@ input[type="range"]::-moz-range-thumb {
   .drawer-footer { padding-block: 8px; }
   .drawer-footer .action { min-height: 44px; }
   .panel-section { padding-block: 14px; }
+}
+
+@container drawer (max-width: 17em) {
+  .settings-tabs {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    padding-inline: 8px;
+    padding-bottom: 8px;
+  }
+  .settings-tabs button { flex-direction: row; min-height: 44px; padding-block: 5px; overflow-wrap: anywhere; }
+  .dialog-title h2 { font-size: 1.35rem; }
+  .drawer-footer { padding: 10px 12px max(10px, env(safe-area-inset-bottom)); gap: 6px; }
+  .drawer-footer .action { padding-inline: 6px; }
+  .theme-grid, .sound-choices { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container drawer (max-width: 14em) {
+  .settings-tabs button svg, .drawer-footer svg, .preset > svg { display: none; }
+  .settings-tabs button { font-size: .8rem; }
+  .drawer-footer .action { font-size: .85rem; padding-inline: 1px; }
 }
 
 @media (forced-colors: active) {

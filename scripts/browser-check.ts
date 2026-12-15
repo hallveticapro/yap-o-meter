@@ -86,6 +86,32 @@ async function checkSharedRooms(page: Page, origin: string) {
   }
 }
 
+async function checkEnlargedControls(page: Page) {
+  await page.setViewportSize({ width: 280, height: 653 });
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    await document.fonts.ready;
+    await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+  });
+  const bounds = async (scope: "dialog" | "main", name: string) => {
+    const rect = await page.getByRole(scope).getByRole("button", { name, exact: true }).boundingBox();
+    assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 280 && rect.y + rect.height <= 653,
+      `${name} should remain visible with enlarged text`);
+  };
+  await bounds("dialog", "Done");
+  await bounds("dialog", "Stop mic");
+  const classroom = page.getByRole("tab", { name: "Classroom" });
+  const rooms = page.getByRole("tab", { name: "Rooms" });
+  await classroom.press("End");
+  assert.ok(await rooms.evaluate((el) => el === document.activeElement && el.getBoundingClientRect().right <= innerWidth));
+  await rooms.press("Home");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await bounds("main", "Stop mic");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await page.setViewportSize({ width: 1366, height: 768 });
+}
+
 async function checkPage(page: Page, origin: string) {
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
@@ -215,6 +241,8 @@ async function checkPage(page: Page, origin: string) {
   await stop.waitFor();
   assert.equal(await requests(), 3);
   await checkAccessibility(page, "Live meter");
+  await settings.click();
+  await checkEnlargedControls(page);
   await button("Pause visuals").click();
   await page.getByText("The microphone is still on.").waitFor();
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "live");
@@ -246,12 +274,18 @@ async function checkPage(page: Page, origin: string) {
   assert.ok(await stop.isHidden());
   await button("Exit display mode").click();
 
-  for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1366, 768]]) {
+  for (const [width, height] of [[280, 653], [320, 568], [390, 844], [768, 1024], [568, 320], [844, 390], [1366, 768]]) {
     await page.setViewportSize({ width, height });
     await stop.scrollIntoViewIfNeeded();
     const bounds = await stop.boundingBox();
-    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const clearance = await page.locator(".feedback-detail button").evaluate((el) => {
+      const chevron = el.querySelector("svg")!.getBoundingClientRect();
+      return { inset: el.getBoundingClientRect().right - chevron.right, gap: chevron.left - el.firstElementChild!.getBoundingClientRect().right };
+    });
+    assert.ok(clearance.inset >= 12 && clearance.gap >= 4,
+      `Activity selector at ${width}×${height} has ${clearance.inset}px inset and ${clearance.gap}px text clearance`);
   }
   await stop.click();
   await start.waitFor();
