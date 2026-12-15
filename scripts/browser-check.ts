@@ -96,12 +96,25 @@ async function checkEnlargedControls(page: Page) {
     await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
   });
   const bounds = async (scope: "dialog" | "main", name: string) => {
+    const { width, height } = page.viewportSize()!;
     const rect = await page.getByRole(scope).getByRole("button", { name, exact: true }).boundingBox();
-    assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 280 && rect.y + rect.height <= 653,
+    assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height,
       `${name} should remain visible with enlarged text`);
   };
   await bounds("dialog", "Done");
   await bounds("dialog", "Stop mic");
+  const section = page.getByRole("heading", { name: "Volume", exact: true });
+  await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await bounds("dialog", "Close settings");
+  await page.setViewportSize({ width: 568, height: 320 });
+  const limit = page.getByRole("slider", { name: "Volume limit" });
+  await limit.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await bounds("dialog", "Stop mic");
+  const control = await limit.boundingBox();
+  assert.ok(control && control.y >= 0 && control.y + control.height < 245, "The volume control must fit above the footer");
+  await page.setViewportSize({ width: 280, height: 653 });
+  await bounds("dialog", "Done");
+  await bounds("dialog", "Close settings");
   const classroom = page.getByRole("tab", { name: "Classroom" });
   const rooms = page.getByRole("tab", { name: "Rooms" });
   await classroom.press("End");
@@ -160,8 +173,13 @@ async function checkPage(page: Page, origin: string) {
   assert.ok(await button("How it works").evaluate((el) => document.activeElement === el));
 
   await button("Try demo").press("Enter");
-  await focused(page.getByRole("slider", { name: "Demo volume" }));
-  await page.getByRole("slider", { name: "Demo volume" }).press("End");
+  const demoLevel = page.getByRole("slider", { name: "Demo volume" });
+  await focused(demoLevel);
+  const heading = page.getByRole("heading", { name: "Nice volume!" });
+  const position = await heading.boundingBox();
+  await demoLevel.press("Home");
+  assert.deepEqual(await heading.boundingBox(), position, "Changing digits should not move the class message");
+  await demoLevel.press("End");
   await page.getByText("A little softer").waitFor();
   await button("Pause visuals").click();
   await button("Resume visuals").click();
@@ -186,6 +204,7 @@ async function checkPage(page: Page, origin: string) {
 
   await settings.click();
   await checkAccessibility(page, "Classroom settings");
+  assert.ok(await page.getByRole("meter", { name: "Current room volume" }).isHidden());
   const sensitivity = page.getByRole("slider", { name: "Microphone sensitivity" });
   await sensitivity.press("Home");
   await page.getByText(/only reaches 27%/).waitFor();
@@ -298,7 +317,17 @@ async function checkPage(page: Page, origin: string) {
   await page.locator("canvas").waitFor({ state: "detached" });
   await settings.click();
   await setLevel(95);
-  await page.waitForFunction(() => document.querySelector('[role="meter"]')?.getAttribute("aria-valuenow") === "95");
+  const roomLevel = page.getByRole("dialog").getByRole("meter", { name: "Current room volume" });
+  await roomLevel.waitFor({ timeout: 10000 });
+  await page.waitForFunction(() =>
+    document.querySelector('dialog [role="meter"]')?.getAttribute("aria-valuenow") === "95",
+  );
+  assert.match(await roomLevel.getAttribute("aria-valuetext") ?? "", /over the limit/i);
+  const limitSlider = page.getByRole("slider", { name: "Volume limit" });
+  await limitSlider.press("End");
+  assert.match(await roomLevel.getAttribute("aria-valuetext") ?? "", /within the limit/i);
+  await limitSlider.fill(String(limit));
+  await checkAccessibility(page, "Live volume settings");
   await page.waitForTimeout(1000);
   assert.equal(await cues(), previous);
   await done.click();

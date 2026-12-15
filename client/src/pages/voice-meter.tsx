@@ -115,6 +115,7 @@ export default function VoiceMeter() {
           onApplyPreset={(preset) => setSettings((previous) => applyPreset(previous, preset))}
           onCalibrate={calibrate}
           canCalibrate={canCalibrate}
+          roomLevel={canCalibrate ? mic.volumeLevel : undefined}
           deviceMotion={deviceMotion}
           onStop={mic.isMicrophoneActive ? stop : undefined}
           onPreview={previewCue}

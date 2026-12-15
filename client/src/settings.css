@@ -94,11 +94,11 @@ body:has(.meter-dialog[open]) {
 }
 
 .drawer .dialog-body {
-  container: drawer / inline-size;
+  container: drawer / size;
   height: 100dvh;
   max-height: 100dvh;
   padding-top: env(safe-area-inset-top);
-  overflow: hidden;
+  scroll-padding-bottom: max(4rem, 80px);
 }
 
 .settings-tabs {
@@ -132,6 +132,7 @@ body:has(.meter-dialog[open]) {
 }
 
 .settings-panel {
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1;
@@ -208,11 +209,20 @@ body:has(.meter-dialog[open]) {
 }
 
 .preset-level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-family: var(--display);
   font-weight: 550;
   margin-left: auto;
   font-size: 1.1rem;
   white-space: nowrap;
+}
+
+.preset-level svg.lucide {
+  width: 1rem;
+  height: 1rem;
+  color: var(--text);
 }
 
 .preset strong, .saved-room strong {
@@ -226,6 +236,62 @@ body:has(.meter-dialog[open]) {
   color: var(--text);
   font-size: .82rem;
   font-weight: 600;
+}
+
+.room-level {
+  --level-color: var(--teal);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+.room-level.above {
+  --level-color: #ac341b;
+}
+
+.room-level [role="meter"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .95rem;
+  color: var(--level-color);
+  font-weight: 700;
+}
+
+.room-level strong {
+  min-width: 4.8ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.level-track {
+  position: relative;
+  width: calc(100% - 24px);
+  margin-inline: 12px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--line);
+}
+
+.level-track > :first-child {
+  display: block;
+  height: 100%;
+  background: var(--level-color);
+  border-radius: inherit;
+}
+
+.level-marker {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 3px;
+  background: var(--ink);
+  outline: 2px solid white;
 }
 
 .switch-row, .range-field label, .save-room label {
@@ -276,6 +342,7 @@ body:has(.meter-dialog[open]) {
 
 .range-field label span {
   border-radius: 12px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   background: #e7f5f4;
   color: #005f5e;
@@ -511,6 +578,18 @@ input[type="range"]::-moz-range-thumb {
   .settings-tabs button svg, .drawer-footer svg, .preset > svg { display: none; }
   .settings-tabs button { font-size: .8rem; }
   .drawer-footer .action { font-size: .85rem; padding-inline: 1px; }
+  .range-field label { flex-wrap: wrap; gap: 6px; }
+}
+
+@container drawer (max-height: 16em) {
+  .settings-panel {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  .drawer-footer {
+    position: sticky;
+    bottom: 0;
+  }
 }
 
 @media (forced-colors: active) {

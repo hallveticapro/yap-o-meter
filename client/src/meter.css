@@ -178,6 +178,8 @@
 .level-number {
   display: inline-flex;
   align-items: baseline;
+  justify-content: center;
+  min-width: 2.7em;
   font-size: .82em;
   padding: .05em .32em .1em;
   border-radius: .42em;

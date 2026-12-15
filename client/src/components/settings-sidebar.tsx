@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
-  ArrowLeftRight, BookOpen, Check, Coffee, DoorOpen, GraduationCap, Headphones,
-  Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2,
+  ArrowLeftRight, AudioLines, BookOpen, Check, Coffee, DoorOpen, GraduationCap, Headphones,
+  Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2, VolumeX,
 } from "lucide-react";
 import {
   CLASSROOM_PRESETS, THEMES,
@@ -32,6 +32,7 @@ interface SettingsSidebarProps {
   onApplyPreset: (preset: ClassroomPreset) => void;
   onCalibrate: () => void;
   canCalibrate: boolean;
+  roomLevel?: number;
   deviceMotion: boolean;
   onStop?: () => void;
   onPreview: () => void;
@@ -65,6 +66,24 @@ function Range({ title, value, onChange, max = 100 }: {
         onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
         style={{ backgroundSize: `${100 * (value - min) / (max - min)}% 6px` }}
       />
+    </div>
+  );
+}
+
+function VolumeHeading({ level, limit }: { level?: number; limit: number }) {
+  if (level === undefined) return <h3>Volume</h3>;
+  const over = level > limit;
+  return (
+    <div className={over ? "room-level above" : "room-level"}>
+      <h3>Volume</h3>
+      <span role="meter" aria-label="Current room volume" aria-valuenow={level}
+        aria-valuetext={`${level}%, ${over ? "over" : "within"} the limit of ${limit}%`}>
+        <AudioLines /> Room now <strong>{level}%</strong>
+      </span>
+      <div className="level-track" aria-hidden="true">
+        <span style={{ width: `${level}%` }} />
+        <span className="level-marker" style={{ left: `${limit}%` }} />
+      </div>
     </div>
   );
 }
@@ -105,7 +124,7 @@ function Credits() {
 
 export default function SettingsSidebar({
   initialTab, onClose, settings, onChange, onApplyPreset, onCalibrate, canCalibrate,
-  deviceMotion, onStop, onPreview, onStopPreview, previewing, soundError, roomProfiles, onProfiles, warning,
+  deviceMotion, roomLevel, onStop, onPreview, onStopPreview, previewing, soundError, roomProfiles, onProfiles, warning,
 }: SettingsSidebarProps) {
   const [tab, setTab] = useState(initialTab);
   const peak = maximumLevel(settings.sensitivity);
@@ -151,20 +170,25 @@ export default function SettingsSidebar({
               <div className="preset-list">
                 {CLASSROOM_PRESETS.map((preset) => {
                   const Icon = presetIcons[preset.id];
+                  const audible = preset.enableAlerts && settings.alertVolume > 0;
                   return (
                     <button key={preset.id} className="choice preset" aria-pressed={settings.preset === preset.id}
                       onClick={() => onApplyPreset(preset)}
                     >
                       <Icon />
                       <span><strong>{preset.name}</strong><small>{preset.description}</small></span>
-                      <span className="preset-level">{preset.threshold}%</span>
+                      <span className="preset-level">
+                        {preset.threshold}%
+                        {audible ? <Volume2 /> : <VolumeX />}
+                        <span className="sr-only"> limit, sensitivity {preset.sensitivity} of 10, sound {audible ? "on" : "off"}</span>
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </section>
             <section className="panel-section">
-              <h3>Volume</h3>
+              <VolumeHeading level={roomLevel} limit={settings.threshold} />
               <Range title="Volume limit" value={settings.threshold} onChange={(threshold) => onChange({ threshold, preset: "custom" })} />
               <Range title="Microphone sensitivity" value={settings.sensitivity} max={10}
                 onChange={(sensitivity) => onChange({ sensitivity, preset: "custom" })} />
