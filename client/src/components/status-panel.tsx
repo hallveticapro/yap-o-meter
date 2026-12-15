@@ -61,7 +61,7 @@ export default function StatusPanel({
     suspended: paused || calibrating || adjusting,
   });
   const activity = CLASSROOM_PRESETS.find((item) => item.id === settings.preset)?.name ?? "Custom";
-  const warning = !paused && !calibrating && (demo ? level > threshold : overLimit);
+  const warning = !paused && !calibrating && (demo || adjusting ? level > threshold : overLimit);
   const message = paused ? "Visuals paused" : calibrating ? "Listening…"
     : warning ? "A little softer" : "Nice volume!";
   const status = demo ? "Demo · Mic off" : "Mic on";

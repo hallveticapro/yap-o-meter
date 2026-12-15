@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { calculateVolumeLevel } from "./audio-level";
 import {
   CLASSROOM_PRESETS,
   DEFAULT_SETTINGS,
@@ -58,12 +59,50 @@ describe("voice meter settings", () => {
     ).toBe(88);
   });
 
+  it("never recommends a volume limit that the new sensitivity cannot exceed", () => {
+    for (let sensitivity = 1; sensitivity <= 10; sensitivity++) {
+      for (let level = 0; level <= 100; level++) {
+        const { recommendedSensitivity, recommendedThreshold } = recommendCalibrationSettings(
+          level, { sensitivity, threshold: 70 },
+        );
+        const peak = Math.round(calculateVolumeLevel(new Uint8Array([255]), recommendedSensitivity));
+        if (!(recommendedThreshold >= 35 && recommendedThreshold <= 88 && recommendedThreshold < peak)) {
+          throw new Error(`Limit ${recommendedThreshold}% cannot be crossed with peak ${peak}% at sensitivity ${recommendedSensitivity}`);
+        }
+      }
+    }
+  });
+
+  it("accounts for the change in gain when adjusting a room's sensitivity", () => {
+    const suggestion = recommendCalibrationSettings(50, DEFAULT_SETTINGS);
+    expect(suggestion.recommendedSensitivity).toBe(4);
+    expect(suggestion.recommendedThreshold).toBe(61);
+  });
+
+  it("predicts the post-calibration quiet-room reading even if the old meter was saturated", () => {
+    for (let sensitivity = 1; sensitivity <= 10; sensitivity++) {
+      for (let magnitude = 0; magnitude <= 255; magnitude++) {
+        const data = new Uint8Array([magnitude]);
+        const level = calculateVolumeLevel(data, sensitivity);
+        const { recommendedSensitivity, expectedNoise } = recommendCalibrationSettings(
+          level, { sensitivity, threshold: 70 }, magnitude,
+        );
+        const measured = Math.round(calculateVolumeLevel(data, recommendedSensitivity));
+        if (measured !== expectedNoise) {
+          throw new Error(`A room at ${magnitude} measured ${measured}% instead of ${expectedNoise}%`);
+        }
+      }
+    }
+  });
+
   it("creates local room profiles without exposing audio data", () => {
-    vi.spyOn(crypto, "randomUUID").mockReturnValue("profile-id");
+    const id = "6b01f03c-28f7-474e-806c-a3f93af89c2a";
+    const uuid = vi.spyOn(crypto, "randomUUID").mockReturnValue(id);
 
     const profile = createRoomProfile("Room 12", DEFAULT_SETTINGS);
 
-    expect(profile.id).toBe("profile-id");
+    uuid.mockRestore();
+    expect(profile.id).toBe(id);
     expect(profile.name).toBe("Room 12");
     expect(profile.settings).toEqual(DEFAULT_SETTINGS);
     expect(profile).not.toHaveProperty("volumeHistory");

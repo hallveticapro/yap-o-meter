@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ALERT_RESET_MARGIN } from "@/lib/voice-meter-settings";
 
 interface MeterInput {
   level: number;
@@ -17,7 +18,7 @@ export function useMeterFeedback({ level, threshold, suspended, showHistory, onC
   const cueReady = useRef(true);
   const paused = suspended || hidden;
   const loud = level > threshold;
-  const settled = level <= Math.max(0, threshold - 4);
+  const settled = level <= Math.max(0, threshold - ALERT_RESET_MARGIN);
 
   useEffect(() => {
     latest.current = { level, onCue };

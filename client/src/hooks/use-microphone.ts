@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { calculateVolumeLevel } from "@/lib/audio-level";
+import { averageMagnitude, calculateVolumeLevel, magnitudeGain } from "@/lib/audio-level";
 import { audioContextConstructor, startAudio } from "@/lib/audio-startup";
 import {
   type CalibrationSuggestion,
@@ -24,7 +24,9 @@ export interface MicrophoneError {
 
 interface Calibration {
   timer: ReturnType<typeof setTimeout>;
-  samples: number[];
+  count: number;
+  totalLevel: number;
+  totalMagnitude: number;
   resolve: (suggestion: CalibrationSuggestion | null) => void;
 }
 
@@ -187,11 +189,16 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
           });
           return;
         }
-        const volume = calculateVolumeLevel(data, settingsRef.current.sensitivity);
-        session.calibration?.samples.push(volume);
-        if (timestamp - lastPublish >= 100) {
+        const calibration = session.calibration;
+        const sensitivity = settingsRef.current.sensitivity;
+        if (calibration) {
+          const magnitude = averageMagnitude(data);
+          calibration.count++;
+          calibration.totalMagnitude += magnitude;
+          calibration.totalLevel += Math.min(100, magnitude * magnitudeGain(sensitivity));
+        } else if (timestamp - lastPublish >= 100) {
           lastPublish = timestamp;
-          setVolumeLevel(Math.round(volume));
+          setVolumeLevel(Math.round(calculateVolumeLevel(data, sensitivity)));
         }
       }
       session.frame = requestAnimationFrame(sample);
@@ -307,19 +314,21 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
     const settings = { ...settingsRef.current };
     return new Promise((resolve) => {
       const calibration: Calibration = {
-        samples: [],
+        count: 0,
+        totalLevel: 0,
+        totalMagnitude: 0,
         resolve,
         timer: setTimeout(() => {
           if (session.calibration !== calibration) return;
           session.calibration = null;
           setIsCalibrating(false);
-          if (calibration.samples.length < 20) {
+          if (calibration.count < 20) {
             resolve(null);
             return;
           }
-          const average = calibration.samples.reduce((sum, value) => sum + value, 0) /
-            calibration.samples.length;
-          resolve(recommendCalibrationSettings(average, settings));
+          resolve(recommendCalibrationSettings(
+            calibration.totalLevel / calibration.count, settings, calibration.totalMagnitude / calibration.count,
+          ));
         }, 3000),
       };
       session.calibration = calibration;

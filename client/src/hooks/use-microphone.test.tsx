@@ -502,6 +502,31 @@ describe("useMicrophone", () => {
     expect(result.current.isCalibrating).toBe(false);
   });
 
+  it("distinguishes clipping at high sensitivity from an overloaded microphone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { result } = renderHook(() => useMicrophone(10, 70));
+    await act(async () => { await result.current.requestPermission(); });
+    let frameTime = 0;
+    const captureLevel = async (level: number) => {
+      MockAudioContext.instances[0].analyser.getByteFrequencyData.mockImplementation((bins) => bins.fill(level));
+      let calibration!: ReturnType<typeof result.current.calibrate>;
+      act(() => { calibration = result.current.calibrate(); });
+      for (let i = 0; i < 60; i++) {
+        await frame(frameTime);
+        frameTime += 50;
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      return calibration;
+    };
+    const adjustable = await captureLevel(75);
+    expect(adjustable?.averageNoise).toBe(100);
+    expect(adjustable?.expectedNoise).toBeLessThan(adjustable!.recommendedThreshold);
+    expect(adjustable?.recommendedSensitivity).toBeLessThan(9);
+    const overloaded = await captureLevel(255);
+    expect(overloaded?.averageNoise).toBe(100);
+    expect(overloaded?.expectedNoise).toBeGreaterThan(overloaded!.recommendedThreshold);
+  });
+
   it("rejects calibration with too few samples", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { result } = renderHook(() => useMicrophone());

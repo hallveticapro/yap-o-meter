@@ -1,19 +1,19 @@
-import { clamp } from "./voice-meter-settings";
-
-export function calculateVolumeLevel(
-  frequencyData: Uint8Array,
-  sensitivity: number,
-): number {
+export function averageMagnitude(frequencyData: Uint8Array): number {
   if (frequencyData.length === 0) return 0;
-
   let sum = 0;
-  for (let i = 0; i < frequencyData.length; i++) {
-    sum += frequencyData[i];
-  }
+  for (let i = 0; i < frequencyData.length; i++) sum += frequencyData[i];
+  return sum / frequencyData.length;
+}
 
-  const average = sum / frequencyData.length;
-  const baseVolume = (average / 255) * 100;
-  const sensitivityMultiplier = Math.pow(sensitivity / 5, 1.5) * 3;
+export function magnitudeGain(sensitivity: number) {
+  const setting = Number.isFinite(sensitivity) ? Math.min(10, Math.max(1, sensitivity)) : 5;
+  return (300 / 255) * Math.pow(setting / 5, 1.5);
+}
 
-  return clamp(baseVolume * sensitivityMultiplier, 0, 100);
+export function maximumLevel(sensitivity: number) {
+  return Math.round(Math.min(100, 255 * magnitudeGain(sensitivity)));
+}
+
+export function calculateVolumeLevel(frequencyData: Uint8Array, sensitivity: number): number {
+  return Math.min(100, averageMagnitude(frequencyData) * magnitudeGain(sensitivity));
 }

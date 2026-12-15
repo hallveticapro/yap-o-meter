@@ -8,6 +8,7 @@ import {
   type ClassroomPreset, type RoomProfile, type VoiceMeterSettings,
 } from "@/lib/voice-meter-settings";
 import { ALERT_NAMES } from "@/lib/alert-player";
+import { maximumLevel } from "@/lib/audio-level";
 import Dialog from "./dialog";
 import RoomProfiles from "./room-profiles";
 
@@ -105,6 +106,7 @@ export default function SettingsSidebar({
   deviceMotion, onStop, onPreview, soundError, roomProfiles, onProfiles, warning,
 }: SettingsSidebarProps) {
   const [tab, setTab] = useState(initialTab);
+  const peak = maximumLevel(settings.sensitivity);
   const tabList = useRef<HTMLDivElement>(null);
   const selectTab = (index: number) => {
     setTab(index);
@@ -159,6 +161,12 @@ export default function SettingsSidebar({
               <Range title="Volume limit" value={settings.threshold} onChange={(threshold) => onChange({ threshold, preset: "custom" })} />
               <Range title="Microphone sensitivity" value={settings.sensitivity} max={10}
                 onChange={(sensitivity) => onChange({ sensitivity, preset: "custom" })} />
+              {settings.threshold >= peak && (
+                <p role="status" className="notice">{settings.threshold >= 100
+                  ? "At a 100% limit, the meter will never ask for quieter voices."
+                  : `With this sensitivity, the meter only reaches ${peak}%. Raise sensitivity or lower the limit for a warning.`}
+                </p>
+              )}
               <button className="action secondary" disabled={!canCalibrate} onClick={onCalibrate}>
                 <ScanLine /> Calibrate room
               </button>

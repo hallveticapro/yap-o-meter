@@ -9,7 +9,7 @@ import { useMicrophone } from "@/hooks/use-microphone";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { useSoundCues } from "@/hooks/use-sound-cues";
 import {
-  DEFAULT_SETTINGS, applyPreset, sanitizeRoomProfiles, sanitizeSettings,
+  ALERT_RESET_MARGIN, DEFAULT_SETTINGS, applyPreset, sanitizeRoomProfiles, sanitizeSettings,
   type CalibrationSuggestion, type RoomProfile, type VoiceMeterSettings,
 } from "@/lib/voice-meter-settings";
 
@@ -65,6 +65,8 @@ export default function VoiceMeter() {
   };
 
   const canCalibrate = mic.isMicrophoneActive && !paused;
+  const tooLoud = review && review !== "interrupted" &&
+    review.expectedNoise > review.recommendedThreshold - ALERT_RESET_MARGIN;
 
   return (
     <div className={deviceMotion || settings.reducedMotion ? "calm" : undefined}>
@@ -122,10 +124,12 @@ export default function VoiceMeter() {
       )}
 
       {mic.isMicrophoneActive && review && (
-        <Dialog title={review === "interrupted" ? "Calibration paused" : "Room check complete"} onClose={() => setReview(null)}>
+        <Dialog title={review === "interrupted" ? "Calibration paused" : tooLoud ? "Check microphone level" : "Room check complete"} onClose={() => setReview(null)}>
           <div className="help-content">
             {review === "interrupted" ? (
               <p>The meter needs three uninterrupted seconds in a quiet room. Your settings haven’t changed.</p>
+            ) : tooLoud ? (
+              <p>The input stayed too loud to set a useful limit. Find a quiet moment or turn down your device’s microphone input, then try again.</p>
             ) : (
               <>
                 <p><Mic /> The room averaged <strong>{review.averageNoise}%</strong>.</p>
@@ -134,7 +138,9 @@ export default function VoiceMeter() {
             )}
             <div className="button-row">
               <button className="action secondary" onClick={() => setReview(null)}>Keep current</button>
-              {review !== "interrupted" && (
+              {review === "interrupted" || tooLoud ? (
+                <button className="action primary" onClick={() => { setReview(null); void calibrate(); }}>Try again</button>
+              ) : (
                 <button className="action primary" onClick={() => {
                   updateSettings({
                     threshold: review.recommendedThreshold,

@@ -1,3 +1,5 @@
+import { magnitudeGain, maximumLevel } from "./audio-level";
+
 export type AlertSound = "shush" | "ding" | "chime" | "bell";
 
 export const THEMES = [
@@ -19,6 +21,8 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 
 export const MAX_ROOM_PROFILES = 12;
 export const MAX_PROFILE_NAME_LENGTH = 80;
+export const ALERT_RESET_MARGIN = 4;
+const MAX_CALIBRATED_LIMIT = 88;
 
 export type ClassroomPresetId =
   | "custom"
@@ -52,6 +56,7 @@ export interface ClassroomPreset {
 
 export interface CalibrationSuggestion {
   averageNoise: number;
+  expectedNoise: number;
   recommendedThreshold: number;
   recommendedSensitivity: number;
 }
@@ -179,20 +184,24 @@ export function applyPreset(
 export function recommendCalibrationSettings(
   averageNoise: number,
   currentSettings: Pick<VoiceMeterSettings, "threshold" | "sensitivity">,
+  meanMagnitude?: number,
 ): CalibrationSuggestion {
-  const safeAverage = Number.isFinite(averageNoise) ? averageNoise : 0;
-  const recommendedThreshold = Math.round(clamp(safeAverage + 25, 35, 88));
-  const recommendedSensitivity =
-    safeAverage > 45
-      ? clamp(currentSettings.sensitivity - 1, 1, 10)
-      : safeAverage < 12
-        ? clamp(currentSettings.sensitivity + 1, 1, 10)
-        : currentSettings.sensitivity;
+  const average = finiteSetting(averageNoise, 0, 0, 100);
+  const current = finiteSetting(currentSettings.sensitivity, DEFAULT_SETTINGS.sensitivity, 1, 10);
+  const signal = finiteSetting(meanMagnitude, Math.min(255, average / magnitudeGain(current)), 0, 255);
+  const adjustment = average > 45 ? -1 : average < 12 ? 1 : 0;
+  let sensitivity = clamp(Math.round(current + adjustment), 2, 10);
+  while (sensitivity > 2 && signal * magnitudeGain(sensitivity) > MAX_CALIBRATED_LIMIT - ALERT_RESET_MARGIN) {
+    sensitivity--;
+  }
+  const expectedNoise = signal * magnitudeGain(sensitivity);
+  const ceiling = Math.min(MAX_CALIBRATED_LIMIT, maximumLevel(sensitivity) - 1);
 
   return {
-    averageNoise: Math.round(safeAverage),
-    recommendedThreshold,
-    recommendedSensitivity,
+    averageNoise: Math.round(average),
+    expectedNoise: Math.round(expectedNoise),
+    recommendedThreshold: Math.round(clamp(expectedNoise + 25, 35, ceiling)),
+    recommendedSensitivity: sensitivity,
   };
 }
 
