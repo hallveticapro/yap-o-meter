@@ -202,6 +202,7 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
             <div className="button-row">
               <input
                 ref={nameInput} id="room-name" type="text" value={name} maxLength={MAX_PROFILE_NAME_LENGTH}
+                onFocus={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest" })}
                 onChange={(event) => { setName(event.target.value); setNotice(null); }}
                 placeholder="e.g. Reading corner" autoComplete="off"
               />

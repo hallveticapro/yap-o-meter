@@ -11,6 +11,7 @@ interface PermissionOverlayProps {
   onCancel: () => void;
   onDemo: () => void;
   returnToDemo: boolean;
+  deferFocus: boolean;
   onSettings: () => void;
   status: MicrophoneStatus;
   error: MicrophoneError | null;
@@ -21,6 +22,7 @@ export default function PermissionOverlay({
   onCancel,
   onDemo,
   returnToDemo,
+  deferFocus,
   onSettings,
   status,
   error,
@@ -31,9 +33,10 @@ export default function PermissionOverlay({
   const starting = status === "starting" || status === "connecting";
 
   useEffect(() => {
+    if (deferFocus) return;
     if (returnToDemo || status === "unsupported") tryDemo.current?.focus();
     else if (status !== "idle") action.current?.focus();
-  }, [returnToDemo, status]);
+  }, [deferFocus, returnToDemo, status]);
 
   return (
     <main className="welcome">

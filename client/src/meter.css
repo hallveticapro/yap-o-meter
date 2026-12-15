@@ -83,7 +83,7 @@
   white-space: nowrap;
 }
 
-.mic-status.demo {
+.mic-status.off {
   color: #774119;
   background: #fff1c6;
 }
@@ -420,7 +420,7 @@
   .session-top { padding-inline: 7px; gap: 4px; }
   .header-buttons { gap: 4px; }
   .session-top .mic-status { font-size: .8rem; gap: 3px; }
-  .session-top .mic-status.demo svg { display: none; }
+  .session-top .mic-status.off svg { display: none; }
   .session-top:has(.demo) .danger svg { display: none; }
   .session-top .tool-button { padding-inline: 7px; }
   .control-group .tool-button { font-size: .75rem; }

@@ -81,7 +81,7 @@ export default function StatusPanel({
     <main className={`session scene-${theme} ${displayMode ? "projecting" : ""} ${warning ? "over-limit" : ""}`}>
       <header className="session-top">
         {!displayMode && <Brand />}
-        <span id="mic-status" ref={micStatus} tabIndex={-1} className={demo ? "mic-status demo" : "mic-status"}>
+        <span id="mic-status" ref={micStatus} tabIndex={-1} className={demo ? "mic-status off" : "mic-status"}>
           {demo ? <MicOff /> : <Mic />} {status}
         </span>
         <div className="header-buttons">

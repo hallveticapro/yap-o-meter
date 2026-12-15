@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeftRight, AudioLines, BookOpen, Check, Coffee, DoorOpen, GraduationCap, Headphones,
-  Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2, VolumeX,
+  MicOff, Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2, VolumeX,
 } from "lucide-react";
 import {
   CALIBRATION_SECONDS, CLASSROOM_PRESETS, THEMES,
@@ -26,6 +26,7 @@ const presetIcons = {
 
 interface SettingsSidebarProps {
   initialTab: number;
+  micInterrupted: boolean;
   onClose: () => void;
   settings: VoiceMeterSettings;
   onChange: (change: Partial<VoiceMeterSettings>) => void;
@@ -123,7 +124,7 @@ function Credits() {
 }
 
 export default function SettingsSidebar({
-  initialTab, onClose, settings, onChange, onApplyPreset, onCalibrate, canCalibrate,
+  initialTab, micInterrupted, onClose, settings, onChange, onApplyPreset, onCalibrate, canCalibrate,
   deviceMotion, roomLevel, onStop, onPreview, onStopPreview, previewing, soundError, roomProfiles, onProfiles, warning,
 }: SettingsSidebarProps) {
   const [tab, setTab] = useState(initialTab);
@@ -266,6 +267,7 @@ export default function SettingsSidebar({
         {tab === 3 && <RoomProfiles settings={settings} profiles={roomProfiles} onProfiles={onProfiles} onSettings={onChange} />}
       </div>
       <div className="drawer-footer">
+        {micInterrupted && <span className="mic-status off" role="alert"><MicOff /> Mic off</span>}
         {onStop && <button className="action danger" onClick={onStop}><Square fill="currentColor" /> Stop mic</button>}
         <button className="action primary" onClick={onClose}><Check /> Done</button>
       </div>

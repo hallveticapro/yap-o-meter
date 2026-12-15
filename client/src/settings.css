@@ -530,6 +530,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .save-room input {
+  scroll-margin-block: .5em;
   padding: 10px 12px;
   min-width: 120px;
   border: 1.5px solid #92adbc;
@@ -652,6 +653,7 @@ input[type="range"]::-moz-range-thumb {
   .settings-tabs button svg, .drawer-footer svg, .preset > svg { display: none; }
   .settings-tabs button { font-size: .8rem; }
   .drawer-footer .action { font-size: .85rem; padding-inline: 1px; }
+  .drawer-footer .mic-status { font-size: .85rem; padding-block: 5px; }
   .range-field label { flex-wrap: wrap; gap: 6px; }
 }
 

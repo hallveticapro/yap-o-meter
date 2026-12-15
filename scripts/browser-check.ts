@@ -16,6 +16,7 @@ interface Input {
   pending: boolean;
   grant?: () => void;
   stream?: MediaStream;
+  listening?: AudioContext;
 }
 
 declare global {
@@ -51,7 +52,10 @@ function syntheticMicrophone() {
       },
     },
   });
-  AnalyserNode.prototype.getByteFrequencyData = (data) => data.fill(Math.round(input.level * 255 / 300));
+  AnalyserNode.prototype.getByteFrequencyData = function (data) {
+    if (this.context instanceof AudioContext) input.listening = this.context;
+    data.fill(Math.round(input.level * 255 / 300));
+  };
 }
 
 async function checkAccessibility(page: Page, name: string) {
@@ -421,8 +425,28 @@ async function checkPage(page: Page, origin: string) {
   await page.getByRole("dialog").getByRole("button", { name: "Stop mic" }).press("Enter");
   await focused(start);
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
+  await page.setViewportSize({ width: 568, height: 320 });
+  await start.press("Enter");
+  await stop.waitFor();
+  await settings.press("Enter");
+  await page.getByRole("tab", { name: "Rooms" }).click();
+  const draft = page.getByLabel("Room name");
+  await draft.fill("Choir");
+  await page.waitForFunction(() => window.meterTest.listening?.state === "running");
+  await page.evaluate(() => window.meterTest.listening!.suspend());
+  await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Mic off" }).waitFor();
+  assert.equal(await draft.inputValue(), "Choir");
+  await focused(draft);
+  assert.ok(await draft.evaluate((el) => {
+    const footer = document.querySelector(".drawer-footer")!.getBoundingClientRect();
+    return el.getBoundingClientRect().bottom + 6 <= footer.top;
+  }), "The drawer footer must leave room for the focused field");
+  await page.keyboard.press("Escape");
+  await focused(button("Try microphone again"));
+  await page.setViewportSize(originalSize);
+  assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
   await page.evaluate(() => { window.meterTest.unsupported = true; });
-  await start.click();
+  await button("Try microphone again").click();
   await page.getByText("Microphone not supported").waitFor();
   await focused(button("Try demo"));
   const attempts = await requests();

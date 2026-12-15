@@ -24,10 +24,11 @@ export default function VoiceMeter() {
   );
   const [demoState, setDemoState] = useState<"idle" | "active" | "ended">("idle");
   const demo = demoState === "active";
-  const [settingsTab, setSettingsTab] = useState<number | null>(null);
+  const [drawer, setDrawer] = useState<{ tab: number; openedLive: boolean } | null>(null);
   const [review, setReview] = useState<CalibrationSuggestion | "interrupted" | null>(null);
   const deviceMotion = usePrefersReducedMotion();
   const mic = useMicrophone(settings.sensitivity, settings.threshold);
+  const interrupted = drawer?.openedLive === true && !mic.isMicrophoneActive;
   const paused = mic.isPaused || mic.isCalibrating || review !== null;
   const { playCue, previewCue, previewing, stopCue, muted, soundError } = useSoundCues(mic.audioContext, settings, paused);
   const calibrationRun = useRef(0);
@@ -36,16 +37,21 @@ export default function VoiceMeter() {
     setSettings((previous) => ({ ...previous, ...change }));
   }, [setSettings]);
 
+  const openSettings = (tab: number) => {
+    stopCue();
+    setDrawer({ tab, openedLive: mic.isMicrophoneActive });
+  };
+
   const start = () => {
     stopCue();
     setDemoState("idle");
-    setSettingsTab(null);
+    setDrawer(null);
     void mic.requestPermission();
   };
 
   const stop = () => {
     calibrationRun.current++;
-    setSettingsTab(null);
+    setDrawer(null);
     setReview(null);
     stopCue();
     if (demo) setDemoState("ended");
@@ -60,7 +66,7 @@ export default function VoiceMeter() {
   }, [mic.isMicrophoneActive]);
 
   const calibrate = async () => {
-    setSettingsTab(null);
+    setDrawer(null);
     stopCue();
     const run = ++calibrationRun.current;
     const result = await mic.calibrate();
@@ -83,10 +89,10 @@ export default function VoiceMeter() {
           muted={muted}
           isPaused={mic.isPaused}
           calibrating={mic.isCalibrating}
-          adjusting={review !== null || settingsTab !== null}
+          adjusting={review !== null || drawer !== null}
           onStart={start}
           onStop={stop}
-          onSettings={(tab) => { stopCue(); setSettingsTab(tab); }}
+          onSettings={openSettings}
           onPause={mic.togglePause}
           onCalibrate={calibrate}
           onMute={() => updateSettings({
@@ -102,16 +108,18 @@ export default function VoiceMeter() {
           onCancel={stop}
           onDemo={() => setDemoState("active")}
           returnToDemo={demoState === "ended"}
-          onSettings={() => setSettingsTab(0)}
+          onSettings={() => openSettings(0)}
+          deferFocus={interrupted}
           status={mic.status}
           error={mic.permissionError}
         />
       )}
 
-      {settingsTab !== null && (
+      {drawer && (
         <SettingsSidebar
-          initialTab={settingsTab}
-          onClose={() => { setSettingsTab(null); stopCue(); }}
+          initialTab={drawer.tab}
+          micInterrupted={interrupted}
+          onClose={() => { setDrawer(null); stopCue(); }}
           settings={settings}
           onChange={updateSettings}
           onApplyPreset={(preset) => setSettings((previous) => applyPreset(previous, preset))}
