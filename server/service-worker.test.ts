@@ -88,10 +88,10 @@ describe("offline classroom delivery", () => {
     url: new URL(pathname, origin).href,
   });
 
-  it("installs the whole matching release with HTTP cache revalidation", async () => {
+  it("reloads mutable files while reusing the browser's fresh fingerprinted bundle", async () => {
     await dispatch("install");
     expect(requests.map((item) => new URL(item.url).pathname)).toEqual(assets);
-    expect(requests.every((item) => item.cache === "reload")).toBe(true);
+    expect(requests.map((item) => item.cache)).toEqual(["reload", "default", "reload", "reload"]);
     expect(skipWaiting).not.toHaveBeenCalled();
   });
 

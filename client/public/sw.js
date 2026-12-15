@@ -13,7 +13,9 @@ async function installed(path) {
 
 async function installRelease() {
   const cache = await caches.open(CACHE_NAME);
-  const requests = PRECACHE_ASSETS.map((url) => new Request(url, { cache: "reload" }));
+  const requests = PRECACHE_ASSETS.map((url) => new Request(url, {
+    cache: url.startsWith("/assets/") ? "default" : "reload",
+  }));
   await cache.addAll(requests);
   const stored = new Set((await cache.keys()).map((request) => request.url));
   if (requests.some((request) => !stored.has(request.url))) {

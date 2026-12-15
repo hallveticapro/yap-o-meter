@@ -42,7 +42,7 @@ export default function PermissionOverlay({
     <main className="welcome">
       <picture className="welcome-scene" aria-hidden="true">
         <source media="(max-aspect-ratio: 6/5)" srcSet={meadowTall} />
-        <img src={meadow} alt="" fetchPriority="high" />
+        <img src={meadow} alt="" />
       </picture>
       <nav className="welcome-tools" aria-label="Teacher tools">
         <button className="tool-button" onClick={() => setHelpOpen(true)}>
