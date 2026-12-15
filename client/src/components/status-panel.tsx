@@ -1,210 +1,195 @@
-import { Check, Mic, MicOff, Pause, Play, Square, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import type { CalibrationSuggestion } from "@/lib/voice-meter-settings";
+import { memo, useEffect, useRef, useState } from "react";
+import {
+  AudioLines, ChartNoAxesCombined, ChevronDown, Maximize, Mic, MicOff, Minimize,
+  Palette, Pause, Play, ScanLine, Settings, Square, Volume2, VolumeX, X,
+} from "lucide-react";
+import { useDisplayMode } from "@/hooks/use-display-mode";
+import { useMeterFeedback } from "@/hooks/use-meter-feedback";
+import { CALIBRATION_SECONDS, CLASSROOM_PRESETS, type VoiceMeterSettings } from "@/lib/voice-meter-settings";
+import Brand from "./brand";
+import CanvasVisualizer from "./canvas-visualizer";
 
 interface StatusPanelProps {
-  volumeLevel: number;
-  isMicrophoneActive: boolean;
+  demo: boolean;
+  volume: number;
+  settings: VoiceMeterSettings;
+  reducedMotion: boolean;
+  muted: boolean;
   isPaused: boolean;
-  onTogglePause: () => void;
-  onStopMicrophone: () => void;
+  calibrating: boolean;
+  adjusting: boolean;
+  onPause: () => void;
+  onSettings: (tab: number) => void;
+  onStart: () => void;
+  onStop: () => void;
+  onMute: () => void;
   onCalibrate: () => void;
-  isCalibrating: boolean;
-  calibrationSuggestion: CalibrationSuggestion | null;
-  onApplyCalibration: () => void;
-  onDismissCalibration: () => void;
-  volumeHistory: number[];
-  showHistory: boolean;
-  isDisplayMode: boolean;
-  onExitDisplayMode: () => void;
+  onCue: () => void;
 }
 
-function VolumeHistory({ values }: { values: number[] }) {
-  const width = 220;
-  const height = 44;
-  const points = values
-    .map((value, index) => {
-      const x = values.length <= 1 ? 0 : (index / (values.length - 1)) * width;
-      const y = height - (Math.min(value, 100) / 100) * height;
-      return `${x},${y}`;
-    })
-    .join(" ");
-
+const VolumeHistory = memo(function VolumeHistory({ values }: { values: number[] }) {
+  const latest = values.at(-1);
+  const height = (value: number) => 40 - value * 0.36;
+  const description = values.length
+    ? `Recent classroom volume ranged from ${Math.min(...values)}% to ${Math.max(...values)}% over ${values.length} active ${values.length === 1 ? "second" : "seconds"}.`
+    : "Waiting for the first classroom volume reading.";
+  const points = values.map((value, index) =>
+    `${(60 - values.length + index) * 3 + 4},${height(value)}`,
+  ).join(" ");
   return (
-    <svg
-      className="h-12 w-full"
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="Recent classroom volume trend"
-    >
-      <rect width={width} height={height} rx="6" fill="rgba(15,23,42,0.7)" />
-      <polyline
-        points={points}
-        fill="none"
-        stroke="rgb(56,189,248)"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="3"
-      />
-    </svg>
+    <div className="history">
+      <ChartNoAxesCombined />
+      <span>Last minute</span>
+      <svg viewBox="0 0 185 44" role="img" aria-label={description}>
+        <path d="M4 40H181M4 22H181M4 4H181" stroke="currentColor" opacity=".2" />
+        <polyline points={points} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
+        {latest !== undefined && <circle cx="181" cy={height(latest)} r="3.5" fill="currentColor" />}
+      </svg>
+    </div>
   );
-}
+});
 
 export default function StatusPanel({
-  volumeLevel,
-  isMicrophoneActive,
-  isPaused,
-  onTogglePause,
-  onStopMicrophone,
-  onCalibrate,
-  isCalibrating,
-  calibrationSuggestion,
-  onApplyCalibration,
-  onDismissCalibration,
-  volumeHistory,
-  showHistory,
-  isDisplayMode,
-  onExitDisplayMode,
+  demo, volume, settings, reducedMotion, muted, isPaused, calibrating, adjusting,
+  onPause, onSettings, onStart, onStop, onMute, onCalibrate, onCue,
 }: StatusPanelProps) {
-  if (isDisplayMode) {
-    return (
-      <div className="glass-morphism rounded-2xl p-4 max-w-sm">
-        <div className="flex items-center gap-3">
-          <div
-            className={`h-3 w-3 rounded-full ${
-              isMicrophoneActive ? "bg-green-500" : "bg-red-500"
-            }`}
-          />
-          <span className="text-sm font-medium text-white">
-            {isMicrophoneActive ? "Microphone Active" : "Microphone Stopped"}
-          </span>
-          <span className="ml-auto text-2xl font-bold text-white">
-            {Math.round(volumeLevel)}%
-          </span>
-        </div>
-        <p className="mt-2 text-xs text-slate-300">
-          Display mode hides teacher controls. Press Esc or use Exit.
-        </p>
-        <Button
-          onClick={onExitDisplayMode}
-          size="sm"
-          variant="secondary"
-          className="mt-3 h-8 w-full text-xs"
-        >
-          Exit Display Mode
-        </Button>
-      </div>
-    );
-  }
+  const [demoLevel, setDemoLevel] = useState(43);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const demoSlider = useRef<HTMLInputElement>(null);
+  const micStatus = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const target = demo ? demoSlider.current : micStatus.current;
+    target?.focus();
+  }, [demo, calibrating]);
+  const { displayMode, enter, exit } = useDisplayMode();
+  const level = demo ? demoLevel : volume;
+  const paused = demo ? demoPaused : isPaused;
+  const { threshold, theme, showThreshold, showHistory } = settings;
+  const { history, overLimit } = useMeterFeedback({
+    level, threshold, onCue, showHistory: showHistory && !demo,
+    suspended: paused || calibrating,
+    adjusting,
+  });
+  const activity = CLASSROOM_PRESETS.find((item) => item.id === settings.preset)?.name ?? "Custom";
+  const warning = !paused && !calibrating && (demo ? level > threshold : overLimit);
+  const message = paused ? "Visuals paused" : calibrating ? "Listening…"
+    : warning ? "A little softer" : "Nice volume!";
+  const status = demo ? "Demo · Mic off" : "Mic on";
+  const hideMeter = paused || calibrating;
 
   return (
-    <div className="glass-morphism max-w-md rounded-2xl p-4">
-      <div className="mb-3 flex items-center gap-3">
-        <div
-          className={`h-3 w-3 rounded-full ${
-            isMicrophoneActive ? "bg-green-500" : "animate-pulse bg-red-500"
-          }`}
-        />
-        <span className="text-sm font-medium text-white">
-          {isMicrophoneActive ? "Microphone Active" : "Microphone Inactive"}
+    <main className={`session scene-${theme} ${displayMode ? "projecting" : ""} ${warning ? "over-limit" : ""}`}>
+      <header className="session-top">
+        {!displayMode && <Brand />}
+        <span id="mic-status" ref={micStatus} tabIndex={-1} className={demo ? "mic-status off" : "mic-status"}>
+          {demo ? <MicOff /> : <Mic />} {status}
         </span>
-        {isMicrophoneActive ? (
-          <Mic className="h-4 w-4 text-green-400" />
+        <div className="header-buttons">
+          {displayMode ? (
+            <button className="tool-button" onClick={exit} aria-label="Exit display mode"><Minimize /> Exit</button>
+          ) : (
+            <>
+              <button className="tool-button" onClick={enter} disabled={calibrating || paused} aria-label="Enter display mode">
+                <Maximize /> <span>Display mode</span>
+              </button>
+              <button className="tool-button" aria-label="Open teacher settings" onClick={() => onSettings(0)} disabled={calibrating}>
+                <Settings /> <span>Settings</span>
+              </button>
+              <button className="tool-button danger" onClick={onStop}>
+                {demo ? <><X /> Exit demo</> : <><Square fill="currentColor" /> Stop mic</>}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className="scene-area">
+      <section className="feedback">
+        <div className="feedback-heading">
+          <h1 aria-live="polite">{message}</h1>
+          {!hideMeter && (
+            <span className="level-number" role="meter" aria-label="Classroom volume"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={level} aria-valuetext={`${level} percent`}>
+              {level}<span>%</span>
+            </span>
+          )}
+        </div>
+        {paused && <p>{demo ? "Resume to continue the demo." : "The microphone is still on."}</p>}
+        {calibrating && (
+          <p>
+            Keep the room quiet for {CALIBRATION_SECONDS} seconds.
+            {!reducedMotion && (
+              <span className="calibration-progress" aria-hidden="true" style={{ animationDuration: `${CALIBRATION_SECONDS}s` }} />
+            )}
+          </p>
+        )}
+        {!hideMeter && (
+          <div className="feedback-detail">
+            {displayMode ? (
+              <span>{activity !== "Custom" && `${activity} · `}Limit {threshold}%</span>
+            ) : (
+              <button onClick={() => onSettings(0)}>
+                <span>{activity}<span className="separator"> · </span><span className="limit-label">Limit {threshold}%</span></span>
+                <ChevronDown />
+                <span className="sr-only">Change classroom activity or volume limit</span>
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="playfield">
+        {reducedMotion ? (
+          <div className="calm-meter" aria-hidden="true">
+            <div className="calm-fill" style={{ width: `${hideMeter ? 0 : level}%` }} />
+            {showThreshold && <div className="calm-limit" style={{ left: `${threshold}%` }} />}
+          </div>
         ) : (
-          <MicOff className="h-4 w-4 text-red-400" />
+          <CanvasVisualizer
+            theme={theme}
+            volumeLevel={level}
+            isPaused={hideMeter}
+            disableInteractions={displayMode}
+            limit={showThreshold ? threshold : undefined}
+          />
         )}
       </div>
 
-      <div className="mb-3">
-        <div className="mb-1 flex justify-between text-xs text-slate-300">
-          <span>Volume Level</span>
-          <span>{Math.round(volumeLevel)}%</span>
-        </div>
-        <div className="h-2 w-full rounded-full bg-slate-700">
-          <div
-            className="volume-bar h-2 rounded-full transition-all duration-100"
-            style={{ width: `${Math.min(volumeLevel, 100)}%` }}
-          />
-        </div>
       </div>
-
-      {showHistory && volumeHistory.length > 1 && (
-        <div className="mb-3">
-          <div className="mb-1 text-xs text-slate-300">Recent trend</div>
-          <VolumeHistory values={volumeHistory} />
-        </div>
-      )}
-
-      <div className="mb-3 flex gap-2">
-        <Button
-          onClick={onTogglePause}
-          size="sm"
-          variant={isPaused ? "default" : "secondary"}
-          className="h-8 flex-1 text-xs"
-        >
-          {isPaused ? (
-            <>
-              <Play className="mr-1 h-3 w-3" />
-              Resume Visuals
-            </>
-          ) : (
-            <>
-              <Pause className="mr-1 h-3 w-3" />
-              Pause Visuals
-            </>
-          )}
-        </Button>
-
-        <Button
-          onClick={onStopMicrophone}
-          size="sm"
-          variant="destructive"
-          className="h-8 text-xs"
-        >
-          <Square className="mr-1 h-3 w-3" />
-          Stop Mic
-        </Button>
-      </div>
-
-      <Button
-        onClick={onCalibrate}
-        disabled={isCalibrating}
-        size="sm"
-        variant="outline"
-        className="h-8 w-full text-xs"
-      >
-        {isCalibrating ? "Listening for room baseline..." : "Calibrate Room"}
-      </Button>
-
-      {calibrationSuggestion && (
-        <div className="mt-3 rounded-xl border border-cyan-400/40 bg-cyan-500/15 p-3">
-          <p className="text-xs font-medium text-cyan-100">
-            Suggested threshold: {calibrationSuggestion.recommendedThreshold}%
-          </p>
-          <p className="mt-1 text-xs text-slate-300">
-            Room baseline averaged {calibrationSuggestion.averageNoise}%.
-          </p>
-          <div className="mt-2 flex gap-2">
-            <Button
-              onClick={onApplyCalibration}
-              size="sm"
-              className="h-8 flex-1 text-xs"
-            >
-              <Check className="mr-1 h-3 w-3" />
-              Apply
-            </Button>
-            <Button
-              onClick={onDismissCalibration}
-              size="sm"
-              variant="ghost"
-              className="h-8 text-xs text-white"
-            >
-              <X className="mr-1 h-3 w-3" />
-              Keep Current
-            </Button>
+      {!displayMode && (
+        <footer className="session-tools">
+          {demo ? (
+            <div className="demo-controls">
+              <label htmlFor="demo-level"><AudioLines /> Demo volume</label>
+              <input id="demo-level" ref={demoSlider} aria-describedby="mic-status"
+                type="range" min={0} max={100} value={demoLevel} disabled={paused}
+                onChange={(event) => setDemoLevel(event.currentTarget.valueAsNumber)}
+                style={{ backgroundSize: `${demoLevel}% 6px` }} />
+            </div>
+          ) : showHistory && <VolumeHistory values={history} />}
+          <div className="control-group">
+            <button className="tool-button" disabled={calibrating} onClick={demo ? () => setDemoPaused(!demoPaused) : onPause}
+              aria-label={paused ? "Resume visuals" : "Pause visuals"}>
+              {paused ? <Play /> : <Pause />}
+              <span>{paused ? "Resume" : "Pause"}<span className="long-label"> visuals</span></span>
+            </button>
+            <button className="tool-button" onClick={() => onSettings(1)} disabled={calibrating}>
+              <Palette /> Themes
+            </button>
+            {!demo && (
+              <>
+                <button className="tool-button" onClick={onMute} disabled={calibrating} aria-label={muted ? "Unmute alerts" : "Mute alerts"}>
+                  {muted ? <VolumeX /> : <Volume2 />} {muted ? "Unmute" : "Mute"}<span className="long-label"> alerts</span>
+                </button>
+                <button className="tool-button" onClick={onCalibrate} disabled={paused || calibrating} aria-label="Calibrate room">
+                  <ScanLine /> Calibrate
+                </button>
+              </>
+            )}
+            {demo && <button className="tool-button primary" onClick={onStart}><Mic /> Start mic</button>}
           </div>
-        </div>
+        </footer>
       )}
-    </div>
+    </main>
   );
 }

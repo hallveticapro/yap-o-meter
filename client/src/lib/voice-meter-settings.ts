@@ -1,4 +1,30 @@
-export type AlertSound = "shush" | "ding" | "chime" | "bell";
+import { magnitudeGain, maximumLevel } from "./audio-level";
+
+export const ALERT_SOUNDS = ["shush", "ding", "chime", "bell"] as const;
+export type AlertSound = (typeof ALERT_SOUNDS)[number];
+
+export const THEMES = [
+  { id: "balls", name: "Bouncing Balls", group: "General" },
+  { id: "faces", name: "Emojis", group: "General" },
+  { id: "stars", name: "Stars", group: "General" },
+  { id: "hearts", name: "Hearts", group: "General" },
+  { id: "geometric", name: "Geometric Shapes", group: "General" },
+  { id: "science", name: "Science Lab", group: "School" },
+  { id: "math", name: "Math Class", group: "School" },
+  { id: "reading", name: "Reading Time", group: "School" },
+  { id: "spring", name: "Spring Garden", group: "Seasons" },
+  { id: "summer", name: "Summer Beach", group: "Seasons" },
+  { id: "fall", name: "Fall Leaves", group: "Seasons" },
+  { id: "winter", name: "Winter Wonderland", group: "Seasons" },
+] as const;
+
+export type ThemeId = (typeof THEMES)[number]["id"];
+
+export const MAX_ROOM_PROFILES = 12;
+export const MAX_PROFILE_NAME_LENGTH = 80;
+export const ALERT_RESET_MARGIN = 4;
+export const CALIBRATION_SECONDS = 3;
+const MAX_CALIBRATED_LIMIT = 88;
 
 export type ClassroomPresetId =
   | "custom"
@@ -9,7 +35,7 @@ export type ClassroomPresetId =
   | "indoor-recess";
 
 export interface VoiceMeterSettings {
-  theme: string;
+  theme: ThemeId;
   threshold: number;
   showThreshold: boolean;
   enableAlerts: boolean;
@@ -20,10 +46,6 @@ export interface VoiceMeterSettings {
   showHistory: boolean;
   preset: ClassroomPresetId;
 }
-
-type PersistedVoiceMeterSettings = Partial<VoiceMeterSettings> & {
-  lowStimulation?: boolean;
-};
 
 export interface ClassroomPreset {
   id: ClassroomPresetId;
@@ -36,6 +58,7 @@ export interface ClassroomPreset {
 
 export interface CalibrationSuggestion {
   averageNoise: number;
+  expectedNoise: number;
   recommendedThreshold: number;
   recommendedSensitivity: number;
 }
@@ -107,21 +130,41 @@ export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-export function sanitizeSettings(value: PersistedVoiceMeterSettings): VoiceMeterSettings {
-  const { lowStimulation: legacyLowStimulation, ...currentValue } = value;
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
+function finiteSetting(value: unknown, fallback: number, min: number, max: number) {
+  const numeric = typeof value === "string" && value.trim() !== ""
+    ? Number(value)
+    : value;
+  return typeof numeric === "number" && Number.isFinite(numeric)
+    ? clamp(numeric, min, max)
+    : fallback;
+}
+
+function booleanSetting(value: unknown, fallback: boolean) {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+export function sanitizeSettings(value: unknown): VoiceMeterSettings {
+  const settings = isRecord(value) ? value : {};
+  const theme = THEMES.find((item) => item.id === settings.theme)?.id;
+  const alertSound = ALERT_SOUNDS.find((sound) => sound === settings.alertSound) ?? DEFAULT_SETTINGS.alertSound;
+  const preset = settings.preset === "custom" || CLASSROOM_PRESETS.some((item) => item.id === settings.preset)
+    ? settings.preset as ClassroomPresetId
+    : DEFAULT_SETTINGS.preset;
   return {
-    ...DEFAULT_SETTINGS,
-    ...currentValue,
-    threshold: clamp(Number(value.threshold ?? DEFAULT_SETTINGS.threshold), 0, 100),
-    alertVolume: clamp(Number(value.alertVolume ?? DEFAULT_SETTINGS.alertVolume), 0, 100),
-    sensitivity: clamp(Number(value.sensitivity ?? DEFAULT_SETTINGS.sensitivity), 1, 10),
-    reducedMotion: Boolean(
-      value.reducedMotion ||
-        legacyLowStimulation ||
-        DEFAULT_SETTINGS.reducedMotion,
-    ),
-    preset: value.preset ?? "custom",
+    theme: theme ?? DEFAULT_SETTINGS.theme,
+    threshold: finiteSetting(settings.threshold, DEFAULT_SETTINGS.threshold, 0, 100),
+    showThreshold: booleanSetting(settings.showThreshold, DEFAULT_SETTINGS.showThreshold),
+    enableAlerts: booleanSetting(settings.enableAlerts, DEFAULT_SETTINGS.enableAlerts),
+    alertSound,
+    alertVolume: finiteSetting(settings.alertVolume, DEFAULT_SETTINGS.alertVolume, 0, 100),
+    sensitivity: finiteSetting(settings.sensitivity, DEFAULT_SETTINGS.sensitivity, 1, 10),
+    reducedMotion: booleanSetting(settings.reducedMotion, DEFAULT_SETTINGS.reducedMotion) || settings.lowStimulation === true,
+    showHistory: booleanSetting(settings.showHistory, DEFAULT_SETTINGS.showHistory),
+    preset,
   };
 }
 
@@ -141,20 +184,24 @@ export function applyPreset(
 export function recommendCalibrationSettings(
   averageNoise: number,
   currentSettings: Pick<VoiceMeterSettings, "threshold" | "sensitivity">,
+  meanMagnitude?: number,
 ): CalibrationSuggestion {
-  const safeAverage = Number.isFinite(averageNoise) ? averageNoise : 0;
-  const recommendedThreshold = Math.round(clamp(safeAverage + 25, 35, 88));
-  const recommendedSensitivity =
-    safeAverage > 45
-      ? clamp(currentSettings.sensitivity - 1, 1, 10)
-      : safeAverage < 12
-        ? clamp(currentSettings.sensitivity + 1, 1, 10)
-        : currentSettings.sensitivity;
+  const average = finiteSetting(averageNoise, 0, 0, 100);
+  const current = finiteSetting(currentSettings.sensitivity, DEFAULT_SETTINGS.sensitivity, 1, 10);
+  const signal = finiteSetting(meanMagnitude, Math.min(255, average / magnitudeGain(current)), 0, 255);
+  const adjustment = average > 45 ? -1 : average < 12 ? 1 : 0;
+  let sensitivity = clamp(Math.round(current + adjustment), 2, 10);
+  while (sensitivity > 2 && signal * magnitudeGain(sensitivity) > MAX_CALIBRATED_LIMIT - ALERT_RESET_MARGIN) {
+    sensitivity--;
+  }
+  const expectedNoise = signal * magnitudeGain(sensitivity);
+  const ceiling = Math.min(MAX_CALIBRATED_LIMIT, maximumLevel(sensitivity) - 1);
 
   return {
-    averageNoise: Math.round(safeAverage),
-    recommendedThreshold,
-    recommendedSensitivity,
+    averageNoise: Math.round(average),
+    expectedNoise: Math.round(expectedNoise),
+    recommendedThreshold: Math.round(clamp(expectedNoise + 25, 35, ceiling)),
+    recommendedSensitivity: sensitivity,
   };
 }
 
@@ -163,20 +210,38 @@ export function createRoomProfile(
   settings: VoiceMeterSettings,
 ): RoomProfile {
   return {
-    id: crypto.randomUUID(),
-    name: name.trim(),
+    id: crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-"),
+    name: name.trim().slice(0, MAX_PROFILE_NAME_LENGTH),
     settings: sanitizeSettings(settings),
     updatedAt: new Date().toISOString(),
   };
 }
 
-export function isRoomProfile(value: unknown): value is RoomProfile {
-  if (!value || typeof value !== "object") return false;
-  const maybe = value as RoomProfile;
+type StoredRoom = Omit<RoomProfile, "settings"> & { settings: Record<string, unknown> };
+
+export function isStoredRoom(value: unknown): value is StoredRoom {
   return (
-    typeof maybe.id === "string" &&
-    typeof maybe.name === "string" &&
-    typeof maybe.updatedAt === "string" &&
-    Boolean(maybe.settings)
+    isRecord(value) && isRecord(value.settings) &&
+    typeof value.id === "string" && value.id.trim().length > 0 && value.id.length <= 128 &&
+    typeof value.name === "string" && value.name.trim().length > 0 &&
+    typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))
   );
+}
+
+export function sanitizeRoomProfiles(value: unknown): RoomProfile[] {
+  if (!Array.isArray(value)) return [];
+  const profiles: RoomProfile[] = [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (!isStoredRoom(item) || ids.has(item.id)) continue;
+    profiles.push({
+      id: item.id,
+      name: item.name.trim(),
+      settings: sanitizeSettings(item.settings),
+      updatedAt: item.updatedAt,
+    });
+    ids.add(item.id);
+    if (profiles.length === MAX_ROOM_PROFILES) break;
+  }
+  return profiles;
 }

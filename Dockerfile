@@ -1,56 +1,26 @@
-# Multi-stage build for Voice Meter Application
+ARG NODE_IMAGE=node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
-# Build stage
-FROM node:22-alpine AS builder
-
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS builder
 WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install all dependencies (including dev dependencies needed for build)
-RUN npm ci
-
-# Copy source code
-COPY . .
-
-# Build the application
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY tsconfig.json vite.config.ts ./
+COPY client ./client
+COPY server ./server
 RUN npm run build
 
-# Production stage
-FROM node:22-alpine AS production
-
+FROM ${NODE_IMAGE} AS production
 WORKDIR /app
-
-ENV NODE_ENV=production
-ENV PORT=5000
-
-# Install dumb-init and curl for proper signal handling and health checks
-RUN apk add --no-cache dumb-init curl
-
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001
-
-# Copy built application from builder stage
-COPY --from=builder --chown=nextjs:nodejs /app/dist ./dist
-COPY --from=builder --chown=nextjs:nodejs /app/package*.json ./
-
-# Install only production dependencies in the final stage
-RUN npm ci --omit=dev && npm cache clean --force
-
-# Switch to non-root user
-USER nextjs
-
-# Expose port (configurable via PORT env var)
-EXPOSE $PORT
-
-# Health check
+ENV NODE_ENV=production PORT=5000
+RUN apk add --no-cache dumb-init && \
+    addgroup -g 1001 -S nodejs && \
+    adduser -S app -u 1001 -G nodejs
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY --from=builder /app/dist ./dist
+USER app
+EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:${PORT:-5000}/api/health || exit 1
-
-# Use dumb-init to handle signals properly
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 5000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 ENTRYPOINT ["dumb-init", "--"]
-
-# Start the application
 CMD ["node", "dist/production.js"]
