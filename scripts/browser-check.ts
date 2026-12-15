@@ -180,6 +180,8 @@ async function checkPage(page: Page, origin: string) {
   assert.equal(await page.evaluate(() => window.meterTest.requests), 0);
   await page.goto(new URL("/lost-link", origin).href);
   await page.getByRole("heading", { name: "Page not found" }).waitFor();
+  await page.evaluate(axe.source);
+  await checkAccessibility(page, "Lost classroom link");
   assert.equal(await page.evaluate(() => window.meterTest.requests), 0);
   await page.getByRole("link", { name: "Back to the meter" }).click();
   await page.waitForURL(new URL("/", origin).href);
@@ -339,11 +341,19 @@ async function checkPage(page: Page, origin: string) {
   await stop.waitFor();
   await focused(page.getByText("Mic on", { exact: true }));
   assert.equal(await requests(), 3);
+  const beforeBurst = await cues();
+  const particles = button("Bounce the classroom particles");
+  await particles.click();
+  await particles.press("Enter");
   await checkAccessibility(page, "Live meter");
+  await page.waitForTimeout(900);
+  assert.equal(await cues(), beforeBurst, "A visual burst alone must never cause an audio alert");
   await settings.click();
   await checkEnlargedControls(page);
   await button("Pause visuals").click();
   await page.getByText("The microphone is still on.").waitFor();
+  assert.ok(await particles.isHidden());
+  await checkAccessibility(page, "Paused visuals with microphone on");
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "live");
   await button("Resume visuals").click();
   const storedSettings = () => page.evaluate(() => JSON.parse(localStorage.getItem("voice-meter-settings")!));
@@ -392,12 +402,17 @@ async function checkPage(page: Page, origin: string) {
   await done.click();
   await page.waitForFunction((before) => window.meterTest.cues === before + 1, previous);
   await page.getByText("A little softer").waitFor();
+  await checkAccessibility(page, "Over the limit with reduced motion");
   await button("Mute alerts").click();
   await setLevel(22);
   await page.getByText("Nice volume!").waitFor();
   await page.getByRole("button", { name: "Enter display mode" }).click();
   assert.ok(await stop.isHidden());
+  await checkAccessibility(page, "Display mode");
   await button("Exit display mode").click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await particles.waitFor();
+  assert.equal((await storedSettings()).reducedMotion, nextSettings.reducedMotion);
 
   for (const [width, height] of [[280, 653], [320, 568], [390, 844], [768, 1024], [568, 320], [844, 390], [1366, 768]]) {
     await page.setViewportSize({ width, height });
@@ -435,6 +450,7 @@ async function checkPage(page: Page, origin: string) {
   await page.waitForFunction(() => window.meterTest.listening?.state === "running");
   await page.evaluate(() => window.meterTest.listening!.suspend());
   await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Mic off" }).waitFor();
+  await checkAccessibility(page, "Interrupted microphone with a room draft");
   assert.equal(await draft.inputValue(), "Choir");
   await focused(draft);
   assert.ok(await draft.evaluate((el) => {
