@@ -69,11 +69,11 @@ describe("production delivery", () => {
     },
   );
 
-  it("keeps the application shell available for unknown classroom links", async () => {
-    const response = await fetch(`${origin}/classroom`);
+  it.each(["/", "/index.html", "/classroom"])("serves revalidated, unmodified classroom HTML at %s", async (url) => {
+    const response = await fetch(origin + url);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("Classroom meter");
-    expect(response.headers.get("cache-control")).toBe("no-cache");
+    expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
   });
 
   it.each(["/", "/assets/meter-1234abcd.js"])("handles partial reads and preconditions at %s", async (url) => {
@@ -113,7 +113,7 @@ describe("production delivery", () => {
     const script = await fetch(`${origin}/assets/meter-1234abcd.js`);
     expect(script.status).toBe(200);
     expect(script.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
-    for (const url of ["/", "/sw.js", "/site.webmanifest"]) {
+    for (const url of ["/sw.js", "/site.webmanifest"]) {
       const response = await fetch(origin + url);
       expect(response.headers.get("cache-control")).toBe("no-cache");
     }

@@ -36,18 +36,19 @@ export function createApp({ development = false }: { development?: boolean } = {
   return app;
 }
 
+function cacheControl(file: string) {
+  if (file === "index.html") return "no-cache, no-transform";
+  if (/^assets\/.+-[\w-]{8,}\.[\w.]+$/.test(file)) return "public, max-age=31536000, immutable";
+  return "no-cache";
+}
+
 export function serveStatic(app: Express, directory: string): void {
   app.use(express.static(directory, {
     index: false,
     redirect: false,
     setHeaders: (res, filePath) => {
       const relative = path.relative(directory, filePath).split(path.sep).join("/");
-      res.setHeader(
-        "Cache-Control",
-        /^assets\/.+-[\w-]{8,}\.[\w.]+$/.test(relative)
-          ? "public, max-age=31536000, immutable"
-          : "no-cache",
-      );
+      res.setHeader("Cache-Control", cacheControl(relative));
     },
   }));
   app.get("*", (req, res) => {
@@ -55,7 +56,7 @@ export function serveStatic(app: Express, directory: string): void {
       res.status(404).type("text").send("Not found");
       return;
     }
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", cacheControl("index.html"));
     res.sendFile(path.join(directory, "index.html"));
   });
   app.use((_req, res) => {
