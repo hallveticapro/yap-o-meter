@@ -413,30 +413,38 @@ async function checkPage(page: Page, origin: string) {
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "ended");
   console.log("Passed permission races, live input, pause, calibration, reduced motion, projector and stop.");
 
-  if (page.context().browser()?.browserType().name() === "chromium") {
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-    const assets = await page.evaluate(async () => {
-      const keys = await caches.keys();
-      const name = keys.find((key) => key.startsWith("yap-o-meter-static-"))!;
-      return (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname);
-    });
-    assert.ok(assets.includes("/") && assets.some((asset) => asset.endsWith(".js")));
-    assert.ok(!assets.some((asset) => asset.startsWith("/api")));
-    await page.context().setOffline(true);
-    await page.reload();
-    await start.waitFor();
-    await button("Try demo").click();
-    await button("Exit demo").click();
-    assert.equal(await requests(), 0);
-    const credits = await page.context().newPage();
-    try {
-      await credits.goto(new URL("/credits.txt", origin).href);
-      assert.match(await credits.locator("body").innerText(), /Twemoji/);
-    } finally {
-      await credits.close();
-    }
-    console.log("Passed offline restart and demo without requesting microphone access.");
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const assets = await page.evaluate(async () => {
+    const keys = await caches.keys();
+    const name = keys.find((key) => key.startsWith("yap-o-meter-static-"))!;
+    return (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname);
+  });
+  assert.ok(assets.includes("/") && assets.some((asset) => asset.endsWith(".js")) && assets.some((asset) => asset.endsWith(".css")));
+  assert.ok(!assets.some((asset) => asset.startsWith("/api")));
+
+  const disconnected = once(server, "close");
+  server.close();
+  server.closeAllConnections();
+  await disconnected;
+  await page.goto(new URL("/index.html?from=offline", origin).href);
+  await start.waitFor();
+  const reachable = await page.evaluate(() => fetch("/api/health").then(() => true, () => false));
+  assert.equal(reachable, false, "A stopped server cannot serve health from cache");
+  await button("Try demo").click();
+  await button("Exit demo").click();
+  await settings.click();
+  await tab("Rooms").click();
+  await button("Delete Library").waitFor();
+  await done.click();
+  assert.equal(await requests(), 0);
+  const offlineTab = await page.context().newPage();
+  try {
+    await offlineTab.goto(new URL("/credits.txt", origin).href);
+    assert.match(await offlineTab.locator("body").innerText(), /Twemoji/);
+  } finally {
+    await offlineTab.close();
   }
+  console.log("Passed offline bookmark, demo, rooms and credits with the server stopped and no microphone request.");
   assert.deepEqual(failures, []);
 }
 
@@ -457,5 +465,5 @@ try {
   await context.close();
 } finally {
   await browser.close();
-  server.close();
+  if (server.listening) server.close();
 }

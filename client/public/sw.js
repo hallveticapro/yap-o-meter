@@ -11,13 +11,17 @@ async function installed(path) {
   }
 }
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(PRECACHE_ASSETS.map((url) => new Request(url, { cache: "reload" }))),
-    ),
-  );
-});
+async function installRelease() {
+  const cache = await caches.open(CACHE_NAME);
+  const requests = PRECACHE_ASSETS.map((url) => new Request(url, { cache: "reload" }));
+  await cache.addAll(requests);
+  const stored = new Set((await cache.keys()).map((request) => request.url));
+  if (requests.some((request) => !stored.has(request.url))) {
+    throw new Error("Incomplete offline release");
+  }
+}
+
+self.addEventListener("install", (event) => event.waitUntil(installRelease()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(

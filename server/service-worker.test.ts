@@ -22,6 +22,7 @@ describe("offline classroom delivery", () => {
   let claim: ReturnType<typeof vi.fn>;
   let skipWaiting: ReturnType<typeof vi.fn>;
   let cachePut: ReturnType<typeof vi.fn>;
+  let cacheKeys: ReturnType<typeof vi.fn>;
   let match: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -36,9 +37,11 @@ describe("offline classroom delivery", () => {
     claim = vi.fn(async () => {});
     skipWaiting = vi.fn();
     cachePut = vi.fn();
+    cacheKeys = vi.fn(async () => requests);
     match = vi.fn(async (key: string) => cached.get(key)?.clone());
     const cache = {
       match,
+      keys: cacheKeys,
       put: cachePut,
       addAll: vi.fn(async (incoming: Request[]) => { requests.push(...incoming); }),
     };
@@ -91,6 +94,23 @@ describe("offline classroom delivery", () => {
     expect(requests.map((item) => new URL(item.url).pathname)).toEqual(assets);
     expect(requests.every((item) => item.cache === "reload")).toBe(true);
     expect(skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it.each([[], ["/"], ["/", "/assets/old.js", "/credits.txt", "/site.webmanifest"]])(
+    "rejects an install when a successful cache write loses assets (%#)",
+    async (...paths) => {
+      cacheKeys.mockResolvedValueOnce(paths.map((url) => new Request(new URL(url, origin))));
+      await expect(dispatch("install")).rejects.toThrow(/incomplete/i);
+      expect(deleteCache).not.toHaveBeenCalled();
+      expect(claim).not.toHaveBeenCalled();
+    },
+  );
+
+  it("propagates a failed cache read during install without touching the active release", async () => {
+    cacheKeys.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await expect(dispatch("install")).rejects.toThrow("Storage unavailable");
+    expect(deleteCache).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 
   it("removes only obsolete caches owned by this app after activation", async () => {
