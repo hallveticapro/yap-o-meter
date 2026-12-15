@@ -3,12 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/voice-meter-settings";
 import { useSoundCues } from "./use-sound-cues";
 
+function makeAudioSource() {
+  return {
+    buffer: null,
+    connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(),
+    onended: null as (() => void) | null,
+  };
+}
+
 class AudioContextMock {
   static instances: AudioContextMock[] = [];
   state: AudioContextState = "running";
   sampleRate = 48000;
   destination = {};
-  sources: ReturnType<AudioContextMock["createBufferSource"]>[] = [];
+  sources: ReturnType<typeof makeAudioSource>[] = [];
   close = vi.fn(async () => { this.state = "closed"; });
   resume = vi.fn(async () => { this.state = "running"; });
   createBuffer = vi.fn((_channels: number, length: number) => ({
@@ -16,11 +24,7 @@ class AudioContextMock {
   }));
   createGain = vi.fn(() => ({ gain: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() }));
   createBufferSource() {
-    const source = {
-      buffer: null,
-      connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(),
-      onended: null as (() => void) | null,
-    };
+    const source = makeAudioSource();
     this.sources.push(source);
     return source;
   }
