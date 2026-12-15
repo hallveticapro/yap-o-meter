@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useDisplayMode } from "@/hooks/use-display-mode";
 import { useMeterFeedback } from "@/hooks/use-meter-feedback";
+import { focusAfterScreenChange } from "@/lib/screen-focus";
 import { CALIBRATION_SECONDS, CLASSROOM_PRESETS, type VoiceMeterSettings } from "@/lib/voice-meter-settings";
 import Brand from "./brand";
 import CanvasVisualizer from "./canvas-visualizer";
@@ -58,8 +59,8 @@ export default function StatusPanel({
   const demoSlider = useRef<HTMLInputElement>(null);
   const micStatus = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const target = demo ? demoSlider.current : micStatus.current;
-    target?.focus();
+    if (calibrating) micStatus.current?.focus();
+    else return focusAfterScreenChange(demo ? demoSlider.current : micStatus.current);
   }, [demo, calibrating]);
   const { displayMode, enter, exit } = useDisplayMode();
   const level = demo ? demoLevel : volume;

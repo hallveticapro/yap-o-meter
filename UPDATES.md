@@ -8,3 +8,4 @@
 2026-06-07: Implemented the CODE_REVIEW action plan across audio correctness, lifecycle cleanup, settings hardening, service worker behavior, tests, and dependency pruning.
 2026-06-07: Cleaned repository docs by removing stale audit/review Markdown and trimming agent guidance.
 2026-12-14: Added a microphone-free demo, refreshed classroom scenes and cues, improved calibration, access and offline recovery, and reduced bundle size and idle work.
+2026-12-15: Improved screen reader announcements for the demo and microphone, with keyboard checks for focus after stopping and cancelling.
