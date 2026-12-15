@@ -47,9 +47,9 @@ The comparison starts at `948d7b3`. The right column was measured on the upgrade
 | Production advisories reported by npm | 13 | 0 |
 | All advisories reported by npm | 28 | 0 |
 | Application directory in the amd64 container, KiB from `du -sk /app` | 265,588 | 6,764 |
-| Vitest cases | 16 | 221 |
+| Vitest cases | 16 | 223 |
 
-A separate V8 run measured 1,012 of 1,205 lines (84.0%) and 672 of 958 branches (70.1%) in the TypeScript under `client/src` and `server`. This excludes test files and the browser suite. To reproduce in a disposable checkout, install `@vitest/coverage-v8` matching the locked Vitest version, then run the following command.
+A separate V8 run measured 1,015 of 1,208 lines (84.0%) and 674 of 960 branches (70.2%) in the TypeScript under `client/src` and `server`. This excludes test files and the browser suite. To reproduce in a disposable checkout, install `@vitest/coverage-v8` matching the locked Vitest version, then run the following command.
 
 ```sh
 npm test -- --coverage.enabled --coverage.provider=v8 \

@@ -94,6 +94,8 @@ The health endpoint returns `{"status":"ok"}`. The image runs as an unprivileged
 
 Forward HTTPS to the configured host port. Preserve the application's same-origin microphone policy, content security policy, frame blocking, no-referrer and content-type protections. Configure HSTS at the reverse proxy after validating the domain and certificate. Let browsers revalidate HTML and the worker. Only fingerprinted build assets should have long immutable cache lifetimes.
 
+Keep the HTML response’s `no-transform` directive at the proxy. It asks intermediaries to preserve the page and prevents [automatic analytics script injection](https://developers.cloudflare.com/web-analytics/get-started/) on Cloudflare. Compare the public browser response with the image’s `index.html` after a release. Leave `script-src 'self'` in place.
+
 ## Credits
 
 The app bundles Fredoka and Nunito and uses adapted Twemoji artwork. See the [credits and license notices](client/public/credits.txt). The [improvement log](docs/improvements.tsv) records the audit, decisions and verification for this upgrade.
