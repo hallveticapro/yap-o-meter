@@ -13,6 +13,11 @@ import {
 } from "./voice-meter-settings";
 
 export const MAX_SETTINGS_FILE_BYTES = 100_000;
+const sizeMessage = "Choose a settings file up to 100 KB.";
+
+function exceedsSizeLimit(text: string) {
+  return text.length > MAX_SETTINGS_FILE_BYTES || new TextEncoder().encode(text).byteLength > MAX_SETTINGS_FILE_BYTES;
+}
 
 export interface SettingsImportPreview {
   settings?: VoiceMeterSettings;
@@ -60,9 +65,7 @@ function parseImportSettings(value: unknown, base: VoiceMeterSettings, warnings:
 }
 
 export function parseSettingsImport(text: string, currentSettings: VoiceMeterSettings = DEFAULT_SETTINGS): SettingsImportPreview {
-  if (text.length > MAX_SETTINGS_FILE_BYTES || new TextEncoder().encode(text).byteLength > MAX_SETTINGS_FILE_BYTES) {
-    throw new Error("Choose a settings file smaller than 100 KB.");
-  }
+  if (exceedsSizeLimit(text)) throw new Error(sizeMessage);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -105,8 +108,25 @@ export function parseSettingsImport(text: string, currentSettings: VoiceMeterSet
   if (!preview.settings && !preview.roomProfiles) {
     throw new Error("This file does not contain meter settings or room profiles.");
   }
+  if (preview.roomProfiles) {
+    const backup = createSettingsExport(preview.settings ?? currentSettings, preview.roomProfiles);
+    if (exceedsSizeLimit(JSON.stringify(backup))) {
+      throw new Error("A full backup would exceed 100 KB. Shorten the longest room names and try again.");
+    }
+  }
   preview.warnings = [...new Set(warnings)];
   return preview;
+}
+
+export async function readSettingsFile(file: File, currentSettings: VoiceMeterSettings) {
+  if (file.size > MAX_SETTINGS_FILE_BYTES) throw new Error(sizeMessage);
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    throw new Error("Could not read this file. Choose a local copy and try again.");
+  }
+  return parseSettingsImport(text, currentSettings);
 }
 
 export function createSettingsExport(settings: VoiceMeterSettings, roomProfiles: RoomProfile[]) {

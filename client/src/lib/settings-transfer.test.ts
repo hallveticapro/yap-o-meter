@@ -40,6 +40,21 @@ describe("settings transfer", () => {
     expect(parseSettingsImport('{"version":1,"roomProfiles":[]}')).toEqual({ roomProfiles: [], warnings: [] });
   });
 
+  it("accepts the byte limit exactly, including non-ASCII names", () => {
+    const room = { ...profile, name: "図書室 🌷" };
+    const source = JSON.stringify(createSettingsExport(DEFAULT_SETTINGS, [room]));
+    const text = source + " ".repeat(MAX_SETTINGS_FILE_BYTES - new TextEncoder().encode(source).length);
+    expect(parseSettingsImport(text).roomProfiles).toEqual([room]);
+    expect(() => parseSettingsImport(text + " ")).toThrow(/100 KB/);
+  });
+
+  it("rejects a partial import if filling defaults would make its next backup unreadable", () => {
+    const room = { ...profile, name: "本".repeat(33_225), settings: { threshold: 55 } };
+    const text = JSON.stringify({ roomProfiles: [room] });
+    expect(new TextEncoder().encode(text).length).toBeLessThan(MAX_SETTINGS_FILE_BYTES);
+    expect(() => parseSettingsImport(text)).toThrow(/shorten.*room/i);
+  });
+
   it("keeps distinct rooms with matching names and warns before import", () => {
     const rooms = [profile, { ...profile, id: "room-2", name: "ROOM 1" }];
     const preview = parseSettingsImport(JSON.stringify({ roomProfiles: rooms }));

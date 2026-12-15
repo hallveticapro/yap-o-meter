@@ -65,6 +65,17 @@ async function checkAccessibility(page: Page, name: string) {
   assert.deepEqual(violations, [], `${name} accessibility: ${JSON.stringify(violations)}`);
 }
 
+async function checkPanelMessage(page: Page, text: RegExp) {
+  const message = page.getByRole("tabpanel").getByText(text);
+  await message.waitFor();
+  assert.ok(await message.evaluate((el) => {
+    const notice = el.getBoundingClientRect();
+    const panel = el.closest('[role="tabpanel"]')!.getBoundingClientRect();
+    const footer = document.querySelector(".drawer-footer")!.getBoundingClientRect();
+    return notice.top >= Math.max(0, panel.top) - 1 && notice.bottom <= Math.min(innerHeight, footer.top, panel.bottom) + 1;
+  }), `${text} should be visible above the drawer footer`);
+}
+
 async function checkSharedRooms(page: Page, origin: string) {
   const other = await page.context().newPage();
   try {
@@ -222,13 +233,7 @@ async function checkPage(page: Page, origin: string) {
   await page.evaluate(() => { window.meterTest.failCue = true; });
   await button("Preview sound").click();
   const error = page.getByRole("alert").filter({ hasText: /sound couldn’t play/i });
-  await error.waitFor();
-  await page.waitForFunction(() => {
-    const message = document.querySelector('[role="alert"]')!;
-    const notice = message.getBoundingClientRect();
-    const panel = message.closest('[role="tabpanel"]')!.getBoundingClientRect();
-    return notice.top >= panel.top - 1 && notice.bottom <= panel.bottom + 1;
-  });
+  await checkPanelMessage(page, /sound couldn’t play/i);
   await page.evaluate(() => { window.meterTest.failCue = false; });
   for (const sound of ["Three dings", "Gentle chime", "School bell", "Soft shush"]) {
     const before = await cues();
@@ -252,6 +257,7 @@ async function checkPage(page: Page, origin: string) {
   const download = page.waitForEvent("download");
   await button("Export").click();
   const file = await download;
+  await checkPanelMessage(page, /check your downloads/i);
   const data = await (await file.createReadStream()).toArray();
   const exported = Buffer.concat(data);
   const payload = JSON.parse(exported.toString());
@@ -263,7 +269,8 @@ async function checkPage(page: Page, origin: string) {
     name: "settings.json", mimeType: "application/json", buffer,
   });
   await pick(Buffer.from("{bad"));
-  await page.getByText(/not valid JSON/).waitFor();
+  await checkPanelMessage(page, /not valid JSON/);
+  assert.ok(await button("Import").evaluate((el) => el === document.activeElement));
   assert.equal(await stored(), saved);
   await pick(exported);
   await checkAccessibility(page, "Review import");
@@ -274,6 +281,7 @@ async function checkPage(page: Page, origin: string) {
   await button("Delete room").click();
   await pick(exported);
   await button("Apply import").click();
+  await checkPanelMessage(page, /Import complete/);
   await button("Delete Library").waitFor();
   await done.click();
   assert.equal(await requests(), 0);

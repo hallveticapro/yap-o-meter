@@ -10,7 +10,7 @@ import {
 import {
   MAX_SETTINGS_FILE_BYTES,
   createSettingsExport,
-  parseSettingsImport,
+  readSettingsFile,
   type SettingsImportPreview,
 } from "@/lib/settings-transfer";
 
@@ -71,6 +71,7 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
   const fileInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const importButton = useRef<HTMLButtonElement>(null);
+  const transferMessage = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const existing = matches(profiles, name);
@@ -89,7 +90,13 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
       if (control.isConnected && !control.matches(":disabled")) control.focus();
       else nameInput.current?.focus();
     }
-  }, [review, profiles]);
+  }, [review, profiles, notice]);
+
+  useLayoutEffect(() => {
+    if (notice?.area === "transfer" || notice?.area === "error") {
+      transferMessage.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [notice]);
 
   const updateRooms = (rooms: RoomProfile[]) => {
     if (onProfiles(rooms)) return true;
@@ -115,14 +122,21 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
   };
 
   const exportFile = () => {
-    const payload = createSettingsExport(settings, profiles);
-    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "yap-o-meter-settings.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const payload = createSettingsExport(settings, profiles);
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "yap-o-meter-settings.json";
+      link.click();
+      setNotice(blob.size > MAX_SETTINGS_FILE_BYTES
+        ? { area: "error", text: "This backup exceeds 100 KB. Shorten the longest room names in the file before importing it." }
+        : { area: "transfer", text: "Check your downloads for yap-o-meter-settings.json." });
+    } catch {
+      setNotice({ area: "error", text: "Could not start the download. Check your browser’s download permissions and try again." });
+    }
   };
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -132,13 +146,12 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
     setReading(true);
     setNotice(null);
     try {
-      if (file.size > MAX_SETTINGS_FILE_BYTES) throw new Error("Choose a settings file up to 100 KB.");
-      const preview = parseSettingsImport(await file.text(), settings);
-      trigger.current = importButton.current;
+      const preview = await readSettingsFile(file, settings);
       setReview({ type: "import", preview, snapshot: profiles });
     } catch (error) {
       setNotice({ area: "error", text: error instanceof Error ? error.message : "Could not read this settings file." });
     } finally {
+      trigger.current = importButton.current;
       setReading(false);
     }
   };
@@ -233,14 +246,19 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
           <h3>Move settings</h3>
           <p>Export settings and rooms to a file. Audio and volume history are never included.</p>
           <div className="button-row">
-            <button className="action secondary" onClick={exportFile}><Download /> Export</button>
+            <button className="action secondary" onClick={exportFile} disabled={reading}><Download /> Export</button>
             <button ref={importButton} className="action secondary" onClick={() => fileInput.current?.click()} disabled={reading}>
               <Upload /> Import
             </button>
           </div>
           <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importFile} />
-          <div role="status" className="room-message">{reading ? "Reading settings…" : notice?.area === "transfer" && notice.text}</div>
-          {notice?.area === "error" && <p className="notice error" role="alert">{notice.text}</p>}
+          <div
+            ref={transferMessage}
+            role={notice?.area === "error" ? "alert" : "status"}
+            className={notice?.area === "error" ? "notice error" : "room-message"}
+          >
+            {reading ? "Reading settings…" : notice && notice.area !== "rooms" && notice.text}
+          </div>
         </section>
       </div>
     </>

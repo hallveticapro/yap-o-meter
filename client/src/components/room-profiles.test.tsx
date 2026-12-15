@@ -84,5 +84,43 @@ describe("room profiles", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/not valid JSON/);
     expect(onProfiles).not.toHaveBeenCalled();
     expect(button("Import")).toBeEnabled();
+    expect(button("Import")).toHaveFocus();
+  });
+
+  it("keeps system errors out of the alert when a browser blocks file access", async () => {
+    const { container, onSettings, onProfiles } = setup();
+    const file = { size: 5, text: async () => { throw new Error("private file details"); } };
+    fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [file] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not read/i);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("private");
+    expect(button("Import")).toBeEnabled();
+    expect(onSettings).not.toHaveBeenCalled();
+    expect(onProfiles).not.toHaveBeenCalled();
+  });
+
+  it("reports blocked downloads and recovers on retry without changing any rooms", () => {
+    const { onProfiles, onSettings } = setup();
+    const createObjectURL = vi.fn().mockImplementationOnce(() => { throw new Error("private details"); })
+      .mockReturnValueOnce("blob:settings");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button("Export"));
+      expect(screen.getByRole("alert")).toHaveTextContent(/download/i);
+      expect(screen.getByRole("alert")).not.toHaveTextContent("private");
+      fireEvent.click(button("Export"));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(click).toHaveBeenCalledOnce();
+      vi.runAllTimers();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:settings");
+      expect(onSettings).not.toHaveBeenCalled();
+      expect(onProfiles).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });
