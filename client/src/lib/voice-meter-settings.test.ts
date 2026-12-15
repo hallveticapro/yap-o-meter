@@ -108,6 +108,19 @@ describe("voice meter settings", () => {
     expect(profile).not.toHaveProperty("volumeHistory");
   });
 
+  it("still supports saving distinct rooms when randomUUID is unavailable", () => {
+    const crypto = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      const first = createRoomProfile("Room 1", DEFAULT_SETTINGS);
+      const second = createRoomProfile("Room 2", DEFAULT_SETTINGS);
+      expect(first.id).not.toBe(second.id);
+      expect(sanitizeRoomProfiles([first, second])).toEqual([first, second]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([null, undefined, 4, "settings", [], true])("uses safe defaults for non-object input %s", (value) => {
     expect(sanitizeSettings(value)).toEqual(DEFAULT_SETTINGS);
   });

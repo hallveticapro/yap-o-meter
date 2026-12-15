@@ -40,6 +40,13 @@ describe("settings transfer", () => {
     expect(parseSettingsImport('{"version":1,"roomProfiles":[]}')).toEqual({ roomProfiles: [], warnings: [] });
   });
 
+  it("keeps distinct rooms with matching names and warns before import", () => {
+    const rooms = [profile, { ...profile, id: "room-2", name: "ROOM 1" }];
+    const preview = parseSettingsImport(JSON.stringify({ roomProfiles: rooms }));
+    expect(preview.roomProfiles).toEqual(rooms);
+    expect(preview.warnings).toEqual([expect.stringMatching(/same name/)]);
+  });
+
   it.each([
     "null", "[]", "{}", "not json", '{"version":2,"settings":{"threshold":40}}',
     '{"settings":null}', '{"settings":{"threshold":"NaN"}}', '{"settings":{"threshold":true}}',

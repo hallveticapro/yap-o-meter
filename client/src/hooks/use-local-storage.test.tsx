@@ -75,4 +75,44 @@ describe("local preferences", () => {
     expect(window.localStorage.getItem("first")).toBe("1");
     expect(window.localStorage.getItem("second")).toBe("10");
   });
+
+  it("refreshes a shared library without remotely changing a live meter's preferences", () => {
+    const library = renderHook(() => useLocalStorage("rooms", [] as string[], undefined, "shared"));
+    const meter = renderHook(() => useLocalStorage("limit", 60));
+    window.localStorage.setItem("rooms", '["Music"]');
+    window.localStorage.setItem("limit", "75");
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    act(() => {
+      for (const key of ["rooms", "limit"]) {
+        window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage, key }));
+      }
+    });
+    expect(library.result.current[0]).toEqual(["Music"]);
+    expect(meter.result.current[0]).toBe(60);
+    expect(write).not.toHaveBeenCalled();
+    window.localStorage.clear();
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage })); });
+    expect(library.result.current[0]).toEqual([]);
+  });
+
+  it("rejects a stale shared write even before the other tab's event arrives", () => {
+    const { result } = renderHook(() => useLocalStorage("rooms", [] as string[], undefined, "shared"));
+    window.localStorage.setItem("rooms", '["Art"]');
+    act(() => { expect(result.current[1](["Music"])).toBe(false); });
+    expect(result.current[0]).toEqual(["Art"]);
+    expect(JSON.parse(window.localStorage.getItem("rooms")!)).toEqual(["Art"]);
+    act(() => { expect(result.current[1](["Music", "Art"])).toBe(true); });
+    expect(JSON.parse(window.localStorage.getItem("rooms")!)).toEqual(["Music", "Art"]);
+  });
+
+  it("keeps unsaved local rooms available for export if another tab changes storage", () => {
+    const { result } = renderHook(() => useLocalStorage("rooms", [] as string[], undefined, "shared"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    act(() => { result.current[1](["Music"]); });
+    write.mockRestore();
+    window.localStorage.setItem("rooms", '["Art"]');
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage, key: "rooms" })); });
+    expect(result.current[0]).toEqual(["Music"]);
+    expect(result.current[2]).toMatch(/export/i);
+  });
 });

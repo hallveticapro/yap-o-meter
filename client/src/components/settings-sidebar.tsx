@@ -37,7 +37,7 @@ interface SettingsSidebarProps {
   onPreview: () => void;
   soundError: boolean;
   roomProfiles: RoomProfile[];
-  onProfiles: (profiles: RoomProfile[]) => void;
+  onProfiles: (profiles: RoomProfile[]) => boolean;
   warning: string | null;
 }
 

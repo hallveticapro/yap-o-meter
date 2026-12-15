@@ -18,7 +18,7 @@ export default function VoiceMeter() {
     "voice-meter-settings", DEFAULT_SETTINGS, sanitizeSettings,
   );
   const [profiles, setProfiles, profileWarning] = useLocalStorage<RoomProfile[]>(
-    "voice-meter-room-profiles", [], sanitizeRoomProfiles,
+    "voice-meter-room-profiles", [], sanitizeRoomProfiles, "shared",
   );
   const [demo, setDemo] = useState(false);
   const [settingsTab, setSettingsTab] = useState<number | null>(null);

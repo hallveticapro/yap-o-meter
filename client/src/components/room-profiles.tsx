@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Check, Download, Save, Trash2, Upload } from "lucide-react";
 import {
   MAX_PROFILE_NAME_LENGTH,
@@ -17,42 +17,106 @@ import {
 interface RoomProfilesProps {
   settings: VoiceMeterSettings;
   profiles: RoomProfile[];
-  onProfiles: (profiles: RoomProfile[]) => void;
+  onProfiles: (profiles: RoomProfile[]) => boolean;
   onSettings: (settings: VoiceMeterSettings) => void;
 }
 
-type Confirmation =
-  | { type: "remove"; profile: RoomProfile }
-  | { type: "replace"; profile: RoomProfile }
+type Review =
+  | { type: "remove" | "replace"; profile: RoomProfile }
   | { type: "import"; preview: SettingsImportPreview };
+
+type Notice = {
+  area: "rooms" | "transfer" | "error";
+  text: string;
+  applied?: RoomProfile;
+};
+
+const changedElsewhere: Notice = {
+  area: "rooms", text: "Rooms changed in another tab. Review the updated list and try again.",
+};
+
+function matches(profiles: RoomProfile[], name: string) {
+  const key = name.trim().toLowerCase();
+  return profiles.filter((item) => item.name.toLowerCase() === key);
+}
+
+function roomLabel(profile: RoomProfile, profiles: RoomProfile[]) {
+  const group = matches(profiles, profile.name);
+  return group.length < 2 ? profile.name : `${profile.name} (${group.indexOf(profile) + 1} of ${group.length})`;
+}
+
+function ImportDetails({ preview, count }: { preview: SettingsImportPreview; count: number }) {
+  const { settings, roomProfiles, warnings } = preview;
+  return (
+    <>
+      {settings && (
+        <p>This replaces your current settings with a {settings.threshold}% limit and sensitivity {settings.sensitivity}.</p>
+      )}
+      {roomProfiles && (
+        <>
+          <p>This replaces all {count} saved rooms with {roomProfiles.length} from the file.</p>
+          <ul>{roomProfiles.map((room) => <li key={room.id}>{roomLabel(room, roomProfiles)}</li>)}</ul>
+        </>
+      )}
+      {warnings.map((warning) => <p key={warning}>{warning}</p>)}
+    </>
+  );
+}
 
 export default function RoomProfiles({ settings, profiles, onProfiles, onSettings }: RoomProfilesProps) {
   const [name, setName] = useState("");
-  const [notice, setNotice] = useState("");
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [review, setReview] = useState<(Review & { snapshot: RoomProfile[] }) | null>(null);
   const [reading, setReading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const existing = profiles.find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
-  const full = profiles.length >= MAX_ROOM_PROFILES && !existing;
+  const nameInput = useRef<HTMLInputElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const existing = matches(profiles, name);
+  const full = profiles.length >= MAX_ROOM_PROFILES && !existing.length;
+  const canSave = name.trim() && !full && !reading && existing.length <= 1;
+
+  useLayoutEffect(() => {
+    if (review && review.snapshot !== profiles) {
+      setReview(null);
+      setNotice(changedElsewhere);
+    } else if (review) {
+      heading.current?.focus();
+    } else if (trigger.current) {
+      const control = trigger.current;
+      trigger.current = null;
+      if (control.isConnected && !control.matches(":disabled")) control.focus();
+      else nameInput.current?.focus();
+    }
+  }, [review, profiles]);
+
+  const updateRooms = (rooms: RoomProfile[]) => {
+    if (onProfiles(rooms)) return true;
+    setNotice(changedElsewhere);
+    return false;
+  };
 
   const save = (replace?: RoomProfile) => {
     const profile = createRoomProfile(name, settings);
-    onProfiles([profile, ...profiles.filter((item) => item.id !== replace?.id)]);
+    if (replace) profile.id = replace.id;
+    if (!updateRooms([profile, ...profiles.filter((item) => item.id !== profile.id)])) return;
     setName("");
-    setNotice(`Saved “${profile.name}”.`);
+    setNotice({ area: "rooms", text: `Saved “${profile.name}”.` });
+    nameInput.current?.focus();
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || full) return;
-    setNotice("");
-    if (existing) setConfirmation({ type: "replace", profile: existing });
-    else save();
+    if (!canSave) return;
+    if (!existing.length) return save();
+    trigger.current = nameInput.current;
+    setReview({ type: "replace", profile: existing[0], snapshot: profiles });
   };
 
   const exportFile = () => {
     const payload = createSettingsExport(settings, profiles);
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -66,122 +130,119 @@ export default function RoomProfiles({ settings, profiles, onProfiles, onSetting
     if (!file) return;
     event.target.value = "";
     setReading(true);
-    setNotice("");
+    setNotice(null);
     try {
-      if (file.size > MAX_SETTINGS_FILE_BYTES) throw new Error("Choose a settings file under 100 KB.");
+      if (file.size > MAX_SETTINGS_FILE_BYTES) throw new Error("Choose a settings file up to 100 KB.");
       const preview = parseSettingsImport(await file.text(), settings);
-      setConfirmation({ type: "import", preview });
+      trigger.current = importButton.current;
+      setReview({ type: "import", preview, snapshot: profiles });
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not read this settings file.");
+      setNotice({ area: "error", text: error instanceof Error ? error.message : "Could not read this settings file." });
     } finally {
       setReading(false);
     }
   };
 
   const confirm = () => {
-    if (!confirmation) return;
-    if (confirmation.type === "import") {
-      const { settings: imported, roomProfiles } = confirmation.preview;
+    if (!review) return;
+    setReview(null);
+    if (review.type === "import") {
+      const { settings: imported, roomProfiles } = review.preview;
+      if (roomProfiles && !updateRooms(roomProfiles)) return;
       if (imported) onSettings(imported);
-      if (roomProfiles) onProfiles(roomProfiles);
-      setNotice("Import complete.");
-    } else if (confirmation.type === "remove") {
-      onProfiles(profiles.filter((item) => item.id !== confirmation.profile.id));
-      setNotice(`Removed “${confirmation.profile.name}”.`);
+      setNotice({ area: "transfer", text: "Import complete." });
+    } else if (review.type === "remove") {
+      if (!updateRooms(profiles.filter((item) => item.id !== review.profile.id))) return;
+      setNotice({ area: "rooms", text: `Removed “${roomLabel(review.profile, profiles)}”.` });
     } else {
-      save(confirmation.profile);
+      save(review.profile);
     }
-    setConfirmation(null);
   };
-
-  if (confirmation) {
-    return (
-      <div className="panel-section confirmation">
-        {confirmation.type === "import" ? (
-          <>
-            <h3>Review import</h3>
-            {confirmation.preview.settings && (
-              <p>This replaces your current settings with a {confirmation.preview.settings.threshold}% limit and sensitivity {confirmation.preview.settings.sensitivity}.</p>
-            )}
-            {confirmation.preview.roomProfiles && (
-              <>
-                <p>This replaces all {profiles.length} saved rooms with {confirmation.preview.roomProfiles.length} from the file.</p>
-                <ul>{confirmation.preview.roomProfiles.map((item) => <li key={item.id}>{item.name}</li>)}</ul>
-              </>
-            )}
-            {confirmation.preview.warnings.map((warning) => <p key={warning}>{warning}</p>)}
-          </>
-        ) : (
-          <>
-            <h3>{confirmation.type === "remove" ? "Delete" : "Replace"} “{confirmation.profile.name}”?</h3>
-            <p>{confirmation.type === "remove" ? "This removes the saved room from this browser. Your current settings will stay the same." : "This saves the current settings over the existing room."}</p>
-          </>
-        )}
-        <div className="button-row">
-          <button className="action secondary" onClick={() => setConfirmation(null)}>Cancel</button>
-          <button className={confirmation.type === "remove" ? "action danger" : "action primary"} onClick={confirm}>
-            {confirmation.type === "import" ? "Apply import" : confirmation.type === "remove" ? "Delete room" : "Replace room"}
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <>
-      <section className="panel-section">
-        <h3>Room profiles</h3>
-        <p>Save this setup in your browser for next time.</p>
-        <form onSubmit={submit} className="save-room">
-          <label htmlFor="room-name">Room name</label>
+      {review && (
+        <div className="panel-section">
+          <h3 ref={heading} tabIndex={-1}>
+            {review.type === "import" ? "Review import" :
+              `${review.type === "remove" ? "Delete" : "Replace"} “${roomLabel(review.profile, review.snapshot)}”?`}
+          </h3>
+          {review.type === "import" ? <ImportDetails preview={review.preview} count={profiles.length} /> : (
+            <p>{review.type === "remove"
+              ? "This removes the saved room from this browser. Your current settings will stay the same."
+              : "This saves the current settings over the existing room."}</p>
+          )}
           <div className="button-row">
-            <input
-              id="room-name" type="text" value={name} maxLength={MAX_PROFILE_NAME_LENGTH}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Reading corner" autoComplete="off"
-            />
-            <button className="action primary" type="submit" disabled={!name.trim() || full || reading}>
-              <Save /> Save
+            <button className="action secondary" onClick={() => setReview(null)}>Cancel</button>
+            <button className={review.type === "remove" ? "action danger" : "action primary"} onClick={confirm}>
+              {review.type === "import" ? "Apply import" : review.type === "remove" ? "Delete room" : "Replace room"}
             </button>
           </div>
-        </form>
-        {full && <p>All {MAX_ROOM_PROFILES} spaces are in use. Enter an existing name to replace a room.</p>}
-        {profiles.map((profile) => (
-          <div key={profile.id} className="saved-room">
-            <button
-              disabled={reading}
-              onClick={() => {
-                onSettings(profile.settings);
-                setNotice(`Applied “${profile.name}”.`);
-              }}
-            >
-              <strong>{profile.name}</strong>
-              <span>Limit {profile.settings.threshold}% · Sensitivity {profile.settings.sensitivity}</span>
-            </button>
-            <button
-              className="icon-button"
-              aria-label={`Delete ${profile.name}`}
-              onClick={() => setConfirmation({ type: "remove", profile })}
-              disabled={reading}
-            >
-              <Trash2 />
+        </div>
+      )}
+      <div hidden={!!review}>
+        <section className="panel-section">
+          <h3>Room profiles</h3>
+          <p>Save this setup in your browser. Choose a room to apply its settings.</p>
+          <form onSubmit={submit} className="save-room">
+            <label htmlFor="room-name">Room name</label>
+            <div className="button-row">
+              <input
+                ref={nameInput} id="room-name" type="text" value={name} maxLength={MAX_PROFILE_NAME_LENGTH}
+                onChange={(event) => { setName(event.target.value); setNotice(null); }}
+                placeholder="e.g. Reading corner" autoComplete="off"
+              />
+              <button className="action primary" type="submit" disabled={!canSave}>
+                <Save /> Save
+              </button>
+            </div>
+          </form>
+          {full && <p>All {MAX_ROOM_PROFILES} spaces are in use. Enter an existing name to replace a room.</p>}
+          {existing.length > 1 && <p role="status">Several rooms share this name. Use a new name or remove a duplicate first.</p>}
+          <div role="status" className="room-message">{notice?.area === "rooms" && notice.text}</div>
+          {profiles.map((profile) => {
+            const label = roomLabel(profile, profiles);
+            return (
+              <div key={profile.id} className="saved-room">
+                <button
+                  disabled={reading}
+                  onClick={() => {
+                    onSettings(profile.settings);
+                    setNotice({ area: "rooms", text: `Applied “${label}”.`, applied: profile });
+                  }}
+                >
+                  <strong>{label} {notice?.applied === profile && <Check />}</strong>
+                  <span>Limit {profile.settings.threshold}% · Sensitivity {profile.settings.sensitivity}</span>
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={`Delete ${label}`}
+                  onClick={(event) => {
+                    trigger.current = event.currentTarget;
+                    setReview({ type: "remove", profile, snapshot: profiles });
+                  }}
+                  disabled={reading}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            );
+          })}
+        </section>
+        <section className="panel-section">
+          <h3>Move settings</h3>
+          <p>Export settings and rooms to a file. Audio and volume history are never included.</p>
+          <div className="button-row">
+            <button className="action secondary" onClick={exportFile}><Download /> Export</button>
+            <button ref={importButton} className="action secondary" onClick={() => fileInput.current?.click()} disabled={reading}>
+              <Upload /> Import
             </button>
           </div>
-        ))}
-        <div role="status" className="room-message">
-          {notice && (notice.startsWith("Applied") || notice.startsWith("Saved")) && <Check />}
-          {reading ? "Reading settings…" : notice}
-        </div>
-      </section>
-      <section className="panel-section">
-        <h3>Move settings</h3>
-        <p>Export settings and rooms to a file. Audio and volume history are never included.</p>
-        <div className="button-row">
-          <button className="action secondary" onClick={exportFile}><Download /> Export</button>
-          <button className="action secondary" onClick={() => fileInput.current?.click()} disabled={reading}><Upload /> Import</button>
-        </div>
-        <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importFile} />
-      </section>
+          <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importFile} />
+          <div role="status" className="room-message">{reading ? "Reading settings…" : notice?.area === "transfer" && notice.text}</div>
+          {notice?.area === "error" && <p className="notice error" role="alert">{notice.text}</p>}
+        </section>
+      </div>
     </>
   );
 }

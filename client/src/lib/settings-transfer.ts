@@ -1,8 +1,11 @@
 import {
+  ALERT_SOUNDS,
   CLASSROOM_PRESETS,
   DEFAULT_SETTINGS,
   MAX_ROOM_PROFILES,
   THEMES,
+  isRecord,
+  isStoredRoom,
   sanitizeRoomProfiles,
   sanitizeSettings,
   type RoomProfile,
@@ -15,10 +18,6 @@ export interface SettingsImportPreview {
   settings?: VoiceMeterSettings;
   roomProfiles?: RoomProfile[];
   warnings: string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const booleanKeys = ["showThreshold", "enableAlerts", "reducedMotion", "showHistory", "lowStimulation"];
@@ -44,7 +43,7 @@ function parseImportSettings(value: unknown, base: VoiceMeterSettings, warnings:
   if ("theme" in value && !THEMES.some((item) => item.id === value.theme)) {
     throw new Error("This file uses an unknown visual theme.");
   }
-  if ("alertSound" in value && !["shush", "ding", "chime", "bell"].includes(value.alertSound as string)) {
+  if ("alertSound" in value && !ALERT_SOUNDS.some((sound) => sound === value.alertSound)) {
     throw new Error("This file uses an unknown alert sound.");
   }
   if ("preset" in value && value.preset !== "custom" && !CLASSROOM_PRESETS.some((item) => item.id === value.preset)) {
@@ -86,16 +85,18 @@ export function parseSettingsImport(text: string, currentSettings: VoiceMeterSet
       throw new Error(`A settings file can contain up to ${MAX_ROOM_PROFILES} room profiles.`);
     }
     const ids = new Set<string>();
+    const names = new Set<string>();
     preview.roomProfiles = parsed.roomProfiles.map((profile, index) => {
-      if (!isRecord(profile) || typeof profile.id !== "string" || !profile.id.trim() || profile.id.length > 128 ||
-        typeof profile.name !== "string" || !profile.name.trim() ||
-        typeof profile.updatedAt !== "string" || !Number.isFinite(Date.parse(profile.updatedAt)) || ids.has(profile.id)) {
+      if (!isStoredRoom(profile) || ids.has(profile.id)) {
         throw new Error(`Room profile ${index + 1} is invalid. Your current preferences have not changed.`);
       }
       ids.add(profile.id);
+      const name = profile.name.trim();
+      if (names.has(name.toLowerCase())) warnings.push("Rooms with the same name will be numbered in the list.");
+      names.add(name.toLowerCase());
       return {
         id: profile.id,
-        name: profile.name.trim(),
+        name,
         updatedAt: profile.updatedAt,
         settings: parseImportSettings(profile.settings, DEFAULT_SETTINGS, warnings),
       };

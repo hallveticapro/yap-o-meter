@@ -1,6 +1,7 @@
 import { magnitudeGain, maximumLevel } from "./audio-level";
 
-export type AlertSound = "shush" | "ding" | "chime" | "bell";
+export const ALERT_SOUNDS = ["shush", "ding", "chime", "bell"] as const;
+export type AlertSound = (typeof ALERT_SOUNDS)[number];
 
 export const THEMES = [
   { id: "balls", name: "Bouncing Balls", group: "General" },
@@ -128,7 +129,7 @@ export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -148,9 +149,7 @@ function booleanSetting(value: unknown, fallback: boolean) {
 export function sanitizeSettings(value: unknown): VoiceMeterSettings {
   const settings = isRecord(value) ? value : {};
   const theme = THEMES.find((item) => item.id === settings.theme)?.id;
-  const alertSound = typeof settings.alertSound === "string" && ["shush", "ding", "chime", "bell"].includes(settings.alertSound)
-    ? settings.alertSound as AlertSound
-    : DEFAULT_SETTINGS.alertSound;
+  const alertSound = ALERT_SOUNDS.find((sound) => sound === settings.alertSound) ?? DEFAULT_SETTINGS.alertSound;
   const preset = settings.preset === "custom" || CLASSROOM_PRESETS.some((item) => item.id === settings.preset)
     ? settings.preset as ClassroomPresetId
     : DEFAULT_SETTINGS.preset;
@@ -210,22 +209,21 @@ export function createRoomProfile(
   settings: VoiceMeterSettings,
 ): RoomProfile {
   return {
-    id: crypto.randomUUID(),
+    id: crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-"),
     name: name.trim().slice(0, MAX_PROFILE_NAME_LENGTH),
     settings: sanitizeSettings(settings),
     updatedAt: new Date().toISOString(),
   };
 }
 
-export function isRoomProfile(value: unknown): value is RoomProfile {
-  if (!isRecord(value) || !isRecord(value.settings)) return false;
-  const persisted = value.settings;
-  const settings = sanitizeSettings(persisted);
+type StoredRoom = Omit<RoomProfile, "settings"> & { settings: Record<string, unknown> };
+
+export function isStoredRoom(value: unknown): value is StoredRoom {
   return (
+    isRecord(value) && isRecord(value.settings) &&
     typeof value.id === "string" && value.id.trim().length > 0 && value.id.length <= 128 &&
     typeof value.name === "string" && value.name.trim().length > 0 &&
-    typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) &&
-    Object.entries(settings).every(([key, item]) => persisted[key] === item)
+    typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt))
   );
 }
 
@@ -234,11 +232,7 @@ export function sanitizeRoomProfiles(value: unknown): RoomProfile[] {
   const profiles: RoomProfile[] = [];
   const ids = new Set<string>();
   for (const item of value) {
-    if (!isRecord(item) || !isRecord(item.settings) ||
-      typeof item.id !== "string" || !item.id.trim() || item.id.length > 128 ||
-      typeof item.name !== "string" || !item.name.trim() ||
-      typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt)) ||
-      ids.has(item.id)) continue;
+    if (!isStoredRoom(item) || ids.has(item.id)) continue;
     profiles.push({
       id: item.id,
       name: item.name.trim(),
