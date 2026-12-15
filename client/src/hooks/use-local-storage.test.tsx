@@ -1,4 +1,4 @@
-import { StrictMode, type PropsWithChildren } from "react";
+import { StrictMode, useLayoutEffect, type PropsWithChildren } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "@/lib/voice-meter-settings";
@@ -103,6 +103,30 @@ describe("local preferences", () => {
     expect(JSON.parse(window.localStorage.getItem("rooms")!)).toEqual(["Art"]);
     act(() => { expect(result.current[1](["Music", "Art"])).toBe(true); });
     expect(JSON.parse(window.localStorage.getItem("rooms")!)).toEqual(["Music", "Art"]);
+  });
+
+  it("catches a room change between initial render and subscribing to storage", () => {
+    const rooms: string[] = [];
+    const { result } = renderHook(() => {
+      const library = useLocalStorage("rooms", rooms, undefined, "shared");
+      useLayoutEffect(() => {
+        window.localStorage.setItem("rooms", '["Library"]');
+        window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage, key: "rooms" }));
+      }, []);
+      return library;
+    });
+    expect(result.current[0]).toEqual(["Library"]);
+  });
+
+  it("refreshes shared rooms after a back navigation without changing the live limit", () => {
+    const rooms: string[] = [];
+    const library = renderHook(() => useLocalStorage("rooms", rooms, undefined, "shared"));
+    const meter = renderHook(() => useLocalStorage("limit", 60));
+    window.localStorage.setItem("rooms", '["Studio"]');
+    window.localStorage.setItem("limit", "70");
+    act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    expect(library.result.current[0]).toEqual(["Studio"]);
+    expect(meter.result.current[0]).toBe(60);
   });
 
   it("keeps unsaved local rooms available for export if another tab changes storage", () => {

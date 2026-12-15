@@ -14,28 +14,24 @@ export function useLocalStorage<T>(
   parse?: (value: unknown) => T,
   mode: "local" | "shared" = "local",
 ): [T, StorageSetter<T>, string | null] {
-  const optionsRef = useRef({ initialValue, parse });
-  optionsRef.current = { initialValue, parse };
-
   const read = useCallback((storageKey: string): StoredValue<T> => {
     let saved: string | null = null;
     try {
       saved = window.localStorage.getItem(storageKey);
-      const { initialValue: fallback, parse: parser } = optionsRef.current;
-      const value = saved === null ? fallback : JSON.parse(saved);
+      const value = saved === null ? initialValue : JSON.parse(saved);
       return {
         saved,
-        value: saved !== null && parser ? parser(value) : value,
+        value: saved !== null && parse ? parse(value) : value,
         warning: null,
       };
     } catch {
       return {
         saved,
-        value: optionsRef.current.initialValue,
+        value: initialValue,
         warning: "Saved preferences could not be read. You can still use the meter and export your settings.",
       };
     }
-  }, []);
+  }, [initialValue, parse]);
 
   const [state, setState] = useState(() => read(key));
   const currentRef = useRef({ key, state });
@@ -49,13 +45,23 @@ export function useLocalStorage<T>(
       currentRef.current = { key, state: next };
       setState(next);
     };
-    if (currentRef.current.key !== key) refresh();
-    if (mode !== "shared") return;
+    if (mode !== "shared") {
+      if (currentRef.current.key !== key) refresh();
+      return;
+    }
     const onStorage = (event: StorageEvent) => {
-      if ((event.key === key || event.key === null) && event.storageArea === window.localStorage) refresh();
+      if (event.key === key || event.key === null) refresh();
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onRestore);
+    refresh();
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onRestore);
+    };
   }, [key, mode, read]);
 
   const setValue = useCallback<StorageSetter<T>>((value) => {

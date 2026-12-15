@@ -13,12 +13,14 @@ import {
   type CalibrationSuggestion, type RoomProfile, type VoiceMeterSettings,
 } from "@/lib/voice-meter-settings";
 
+const emptyRooms: RoomProfile[] = [];
+
 export default function VoiceMeter() {
   const [settings, setSettings, settingsWarning] = useLocalStorage(
     "voice-meter-settings", DEFAULT_SETTINGS, sanitizeSettings,
   );
-  const [profiles, setProfiles, profileWarning] = useLocalStorage<RoomProfile[]>(
-    "voice-meter-room-profiles", [], sanitizeRoomProfiles, "shared",
+  const [profiles, setProfiles, profileWarning] = useLocalStorage(
+    "voice-meter-room-profiles", emptyRooms, sanitizeRoomProfiles, "shared",
   );
   const [demoState, setDemoState] = useState<"idle" | "active" | "ended">("idle");
   const demo = demoState === "active";
