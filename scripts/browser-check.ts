@@ -31,19 +31,22 @@ function syntheticMicrophone() {
     input.cues++;
     return createSource.call(this);
   };
-  if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {} });
-  navigator.mediaDevices.getUserMedia = async () => {
-    input.requests++;
-    if (input.deny) throw new DOMException("Denied", "NotAllowedError");
-    if (input.pending) await new Promise<void>((resolve) => { input.grant = resolve; });
-    const context = new AudioContext();
-    const output = context.createMediaStreamDestination();
-    const oscillator = context.createOscillator();
-    oscillator.connect(output);
-    oscillator.start();
-    input.stream = output.stream;
-    return input.stream;
-  };
+  Object.defineProperty(navigator, "mediaDevices", {
+    value: {
+      async getUserMedia() {
+        input.requests++;
+        if (input.deny) throw new DOMException("Denied", "NotAllowedError");
+        if (input.pending) await new Promise<void>((resolve) => { input.grant = resolve; });
+        const context = new AudioContext();
+        const output = context.createMediaStreamDestination();
+        const oscillator = context.createOscillator();
+        oscillator.connect(output);
+        oscillator.start();
+        input.stream = output.stream;
+        return input.stream;
+      },
+    },
+  });
   AnalyserNode.prototype.getByteFrequencyData = (data) => data.fill(Math.round(input.level * 255 / 300));
 }
 
@@ -58,6 +61,29 @@ async function checkAccessibility(page: Page, name: string) {
     return violations.map((item) => [item.id, item.nodes.map((node) => [node.target, node.failureSummary])]);
   });
   assert.deepEqual(violations, [], `${name} accessibility: ${JSON.stringify(violations)}`);
+}
+
+async function checkSharedRooms(page: Page, origin: string) {
+  const other = await page.context().newPage();
+  try {
+    await other.addInitScript(syntheticMicrophone);
+    await other.goto(origin);
+    await other.getByRole("button", { name: "Open teacher settings" }).click();
+    await other.getByRole("tab", { name: "Rooms" }).click();
+    await page.getByRole("button", { name: "Delete Library" }).click();
+    await page.getByRole("heading", { name: /Delete.*Library/ }).waitFor();
+    await other.getByLabel("Room name").fill("Studio");
+    await other.getByRole("button", { name: "Save" }).click();
+    await page.getByText(/changed in another tab/i).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Delete room" }).isHidden());
+    await page.getByRole("button", { name: "Delete Studio" }).click();
+    await page.getByRole("button", { name: "Delete room" }).click();
+    await other.getByRole("button", { name: "Delete Studio" }).waitFor({ state: "detached" });
+    assert.ok(await other.getByRole("button", { name: "Delete Library" }).isVisible());
+    assert.equal(await other.evaluate(() => window.meterTest.requests), 0);
+  } finally {
+    await other.close();
+  }
 }
 
 async function checkPage(page: Page, origin: string) {
@@ -84,6 +110,7 @@ async function checkPage(page: Page, origin: string) {
 
   await start.waitFor();
   assert.deepEqual(failures, []);
+  assert.ok(await page.evaluate(() => Object.hasOwn(navigator, "mediaDevices")));
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await requests(), 0);
   await checkAccessibility(page, "Start");
@@ -117,6 +144,16 @@ async function checkPage(page: Page, origin: string) {
 
   await settings.click();
   await checkAccessibility(page, "Classroom settings");
+  const sensitivity = page.getByRole("slider", { name: "Microphone sensitivity" });
+  await sensitivity.press("Home");
+  await page.getByText(/only reaches 27%/).waitFor();
+  for (let i = 0; i < 4; i++) await sensitivity.press("ArrowRight");
+  await page.getByText(/only reaches 27%/).waitFor({ state: "detached" });
+  const credits = page.getByRole("contentinfo");
+  assert.ok((await credits.innerText()).includes("Andrew Hall"));
+  assert.ok((await credits.innerText()).includes(String(new Date().getFullYear())));
+  const coffee = credits.getByRole("link", { name: "Buy Me a Coffee" });
+  assert.equal(await coffee.getAttribute("href"), "https://buymeacoffee.com/hallveticapro");
   await tab("Classroom").press("ArrowRight");
   assert.equal(await tab("Themes").getAttribute("aria-selected"), "true");
   await tab("Sound").click();
@@ -134,6 +171,7 @@ async function checkPage(page: Page, origin: string) {
   await checkAccessibility(page, "Rooms");
   await page.getByLabel("Room name").fill("Library");
   await button("Save").click();
+  await checkSharedRooms(page, origin);
   const download = page.waitForEvent("download");
   await button("Export").click();
   const file = await download;
@@ -151,7 +189,9 @@ async function checkPage(page: Page, origin: string) {
   await page.getByText(/not valid JSON/).waitFor();
   assert.equal(await stored(), saved);
   await pick(exported);
+  await checkAccessibility(page, "Review import");
   await button("Cancel").click();
+  assert.ok(await button("Import").evaluate((el) => document.activeElement === el));
   assert.equal(await stored(), saved);
   await button("Delete Library").click();
   await button("Delete room").click();
@@ -179,14 +219,24 @@ async function checkPage(page: Page, origin: string) {
   await page.getByText("The microphone is still on.").waitFor();
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "live");
   await button("Resume visuals").click();
+  await setLevel(300);
   await button("Calibrate room").click();
+  await page.getByText("Check microphone level").waitFor();
+  assert.ok(await button("Apply").isHidden());
+  await setLevel(36);
+  await button("Try again").click();
   await button("Apply").click();
   const limit = await page.evaluate(() => JSON.parse(localStorage.getItem("voice-meter-settings")!).threshold);
   assert.ok(limit >= 59 && limit <= 63);
   const previous = await cues();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("canvas").waitFor({ state: "detached" });
+  await settings.click();
   await setLevel(95);
+  await page.waitForFunction(() => document.querySelector('[role="meter"]')?.getAttribute("aria-valuenow") === "95");
+  await page.waitForTimeout(1000);
+  assert.equal(await cues(), previous);
+  await done.click();
   await page.waitForFunction((before) => window.meterTest.cues === before + 1, previous);
   await page.getByText("A little softer").waitFor();
   await button("Mute alerts").click();
@@ -227,6 +277,13 @@ async function checkPage(page: Page, origin: string) {
     await button("Try demo").click();
     await button("Exit demo").click();
     assert.equal(await requests(), 0);
+    const credits = await page.context().newPage();
+    try {
+      await credits.goto(new URL("/credits.txt", origin).href);
+      assert.match(await credits.locator("body").innerText(), /Twemoji/);
+    } finally {
+      await credits.close();
+    }
     console.log("Passed offline restart and demo without requesting microphone access.");
   }
   assert.deepEqual(failures, []);
@@ -242,9 +299,11 @@ const engine = { chromium, webkit, firefox }[process.env.BROWSER || "chromium"];
 assert.ok(engine, "Choose chromium, webkit or firefox.");
 const browser = await engine.launch({ timeout: 90000 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(45000);
   await checkPage(page, `http://127.0.0.1:${address.port}`);
+  await context.close();
 } finally {
   await browser.close();
   server.close();
