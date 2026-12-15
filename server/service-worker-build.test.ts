@@ -47,6 +47,13 @@ describe("release service worker build", () => {
     expect(await fs.readFile(path.join(directory, "sw.js"), "utf-8")).not.toBe(first);
   });
 
+  it.each(["const files = [\"__YAP_PRECACHE__\"];", 'const version = "__YAP_RELEASE__";'])(
+    "stops a release if a build marker is missing from %s", async (source) => {
+      await fs.writeFile(path.join(directory, "sw.js"), source);
+      await expect(writeServiceWorker(directory, ["index.html"])).rejects.toThrow(/worker template/);
+    },
+  );
+
   it("fails the build when an offline dependency is absent", async () => {
     await expect(writeServiceWorker(directory, ["index.html", "assets/missing.js"])).rejects.toThrow();
   });

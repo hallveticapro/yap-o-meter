@@ -21,6 +21,11 @@ export async function writeServiceWorker(directory: string, bundleFiles: string[
 
   const digest = createHash("sha256");
   const source = await fs.readFile(path.join(directory, "sw.js"), "utf-8");
+  const releaseMarker = '"__YAP_RELEASE__"';
+  const precacheMarker = '["__YAP_PRECACHE__"]';
+  if (!source.includes(releaseMarker) || !source.includes(precacheMarker)) {
+    throw new Error("Service worker template is missing the release or precache marker");
+  }
   digest.update(source);
   for (const file of Array.from(files).sort()) {
     digest.update(file);
@@ -30,7 +35,7 @@ export async function writeServiceWorker(directory: string, bundleFiles: string[
   const urls = Array.from(files).map((file) => file === "index.html" ? "/" : `/${file}`).sort();
   await fs.writeFile(
     path.join(directory, "sw.js"),
-    source.replace('"__YAP_RELEASE__"', JSON.stringify(version))
-      .replace('["__YAP_PRECACHE__"]', JSON.stringify(urls)),
+    source.replace(releaseMarker, JSON.stringify(version))
+      .replace(precacheMarker, JSON.stringify(urls)),
   );
 }

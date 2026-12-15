@@ -51,7 +51,7 @@ export function serveStatic(app: Express, directory: string): void {
     },
   }));
   app.get("*", (req, res) => {
-    if (path.extname(req.path) || req.path.startsWith("/assets/")) {
+    if (path.extname(req.path) || req.path === "/assets" || req.path.startsWith("/assets/")) {
       res.status(404).type("text").send("Not found");
       return;
     }
@@ -61,9 +61,19 @@ export function serveStatic(app: Express, directory: string): void {
   app.use((_req, res) => {
     res.status(404).json({ message: "Not found" });
   });
-  const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
-    const status = error.status === 400 || error instanceof URIError ? 400 : 500;
-    res.status(status).json({ message: status === 400 ? "Bad request" : "Internal server error" });
+  const clientErrors = new Map([
+    [400, "Bad request"],
+    [412, "Precondition failed"],
+    [416, "Range not satisfiable"],
+  ]);
+  const handleError: ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error instanceof URIError ? 400 : error.status;
+    const message = clientErrors.get(status);
+    res.removeHeader("ETag");
+    res.removeHeader("Last-Modified");
+    res.setHeader("Cache-Control", "no-store");
+    res.status(message ? status : 500).type("json").json({ message: message ?? "Internal server error" });
   };
   app.use(handleError);
 }

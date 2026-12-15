@@ -3,6 +3,14 @@ const CACHE_NAME = CACHE_PREFIX + "__YAP_RELEASE__";
 const PRECACHE_ASSETS = ["__YAP_PRECACHE__"];
 const assetPaths = new Set(PRECACHE_ASSETS);
 
+async function installed(path) {
+  try {
+    return await caches.match(path, { cacheName: CACHE_NAME });
+  } catch {
+    return undefined;
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
@@ -27,21 +35,19 @@ self.addEventListener("fetch", (event) => {
       url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate" && (url.pathname === "/" || !assetPaths.has(url.pathname))) {
+    if (url.pathname !== "/index.html" &&
+        (url.pathname === "/assets" || url.pathname.startsWith("/assets/") || /\.[^/]*$/.test(url.pathname))) return;
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
       try {
         const response = await fetch(request, { cache: "no-store" });
-        return response.status >= 500 ? (await cache.match("/")) || response : response;
+        return response.status >= 500 ? (await installed("/")) || response : response;
       } catch {
-        return (await cache.match("/")) || Response.error();
+        return (await installed("/")) || Response.error();
       }
     })());
     return;
   }
 
   if (url.search || !assetPaths.has(url.pathname)) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    return (await cache.match(url.pathname)) || fetch(request);
-  })());
+  event.respondWith(installed(url.pathname).then((cached) => cached || fetch(request)));
 });

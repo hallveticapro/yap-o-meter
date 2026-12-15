@@ -22,6 +22,7 @@ describe("offline classroom delivery", () => {
   let claim: ReturnType<typeof vi.fn>;
   let skipWaiting: ReturnType<typeof vi.fn>;
   let cachePut: ReturnType<typeof vi.fn>;
+  let match: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     handlers = new Map();
@@ -35,8 +36,9 @@ describe("offline classroom delivery", () => {
     claim = vi.fn(async () => {});
     skipWaiting = vi.fn();
     cachePut = vi.fn();
+    match = vi.fn(async (key: string) => cached.get(key)?.clone());
     const cache = {
-      match: vi.fn(async (key: string) => cached.get(key)?.clone()),
+      match,
       put: cachePut,
       addAll: vi.fn(async (incoming: Request[]) => { requests.push(...incoming); }),
     };
@@ -52,6 +54,7 @@ describe("offline classroom delivery", () => {
         },
         caches: {
           open: vi.fn(async () => cache),
+          match,
           keys: vi.fn(async () => ["yap-o-meter-static-v1", "yap-o-meter-static-release-a", "unrelated-app-cache"]),
           delete: deleteCache,
         },
@@ -100,15 +103,16 @@ describe("offline classroom delivery", () => {
   it("uses current online HTML and retains a coherent installed release for offline use", async () => {
     const online = await dispatch("fetch", request("/", "navigate"));
     expect(await online?.text()).toBe("release B from network");
+    expect(match).not.toHaveBeenCalled();
     network.mockRejectedValueOnce(new TypeError("offline"));
     const offline = await dispatch("fetch", request("/", "navigate"));
     expect(await offline?.text()).toBe("installed release A");
     expect(cachePut).not.toHaveBeenCalled();
   });
 
-  it("can open another application route offline", async () => {
+  it.each(["/classroom", "/index.html?from=bookmark#meter"])("shows the installed app offline at %s", async (path) => {
     network.mockRejectedValueOnce(new TypeError("offline"));
-    const response = await dispatch("fetch", request("/classroom", "navigate"));
+    const response = await dispatch("fetch", request(path, "navigate"));
     expect(await response?.text()).toBe("installed release A");
   });
 
@@ -127,20 +131,42 @@ describe("offline classroom delivery", () => {
 
   it("preserves genuine document 404s", async () => {
     network.mockResolvedValueOnce(new Response("missing", { status: 404 }));
-    const response = await dispatch("fetch", request("/missing.js", "navigate"));
+    const response = await dispatch("fetch", request("/missing", "navigate"));
     expect(response?.status).toBe(404);
     expect(await response?.text()).toBe("missing");
+  });
+
+  it("loads static files from the network when the browser revokes cache access", async () => {
+    match.mockRejectedValueOnce(new Error("Cache storage blocked"));
+    const response = await dispatch("fetch", request("/assets/meter-1234abcd.js"));
+    expect(await response?.text()).toBe("release B from network");
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(cachePut).not.toHaveBeenCalled();
+  });
+
+  it("preserves the upstream failure when the cache also fails", async () => {
+    match.mockRejectedValueOnce(new Error("Cache storage blocked"));
+    network.mockResolvedValueOnce(new Response("upgrading", { status: 503 }));
+    const response = await dispatch("fetch", request("/", "navigate"));
+    expect(response?.status).toBe(503);
+    expect(await response?.text()).toBe("upgrading");
+    expect(network).toHaveBeenCalledTimes(1);
   });
 
   it("serves the installed immutable bundle without a network request", async () => {
     const response = await dispatch("fetch", request("/assets/meter-1234abcd.js"));
     expect(await response?.text()).toBe("release A code");
+    expect(match).toHaveBeenCalledWith("/assets/meter-1234abcd.js", { cacheName: "yap-o-meter-static-release-a" });
     expect(network).not.toHaveBeenCalled();
   });
 
   it.each([
     ["/api", "cors", "GET"],
     ["/api/health", "navigate", "GET"],
+    ["/missing.js", "navigate", "GET"],
+    ["/assets", "navigate", "GET"],
+    ["/assets/missing", "navigate", "GET"],
+    ["/unknown.png", "navigate", "GET"],
     ["/assets/meter-1234abcd.js?unbounded=1", "cors", "GET"],
     ["/unknown.png", "cors", "GET"],
     ["https://other.example/image.png", "cors", "GET"],

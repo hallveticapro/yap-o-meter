@@ -61,7 +61,7 @@ describe("production delivery", () => {
     expect(healthy.status).toBe(200);
   });
 
-  it.each(["/assets/missing.js", "/assets/no-extension", "/sw-missing.js", "/missing.png"])(
+  it.each(["/assets", "/assets/missing.js", "/assets/no-extension", "/sw-missing.js", "/missing.png"])(
     "does not disguise missing assets as successful HTML at %s",
     async (url) => {
       const response = await fetch(origin + url);
@@ -70,11 +70,44 @@ describe("production delivery", () => {
     },
   );
 
-  it("keeps the application shell available to the client router", async () => {
+  it("keeps the application shell available for unknown classroom links", async () => {
     const response = await fetch(`${origin}/classroom`);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("Classroom meter");
     expect(response.headers.get("cache-control")).toBe("no-cache");
+  });
+
+  it.each(["/", "/assets/meter-1234abcd.js"])("handles partial reads and preconditions at %s", async (url) => {
+    const full = await fetch(origin + url);
+    const length = full.headers.get("content-length");
+    const etag = full.headers.get("etag");
+    expect(etag).toBeTruthy();
+    const partial = await fetch(origin + url, { headers: { Range: "bytes=0-6" } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-range")).toBe(`bytes 0-6/${length}`);
+    expect(await partial.text()).toBe((await full.text()).slice(0, 7));
+
+    const missing = await fetch(origin + url, { headers: { Range: `bytes=${length}-` } });
+    const stale = await fetch(origin + url, { headers: { "If-Match": '"older-release"' } });
+    expect(missing.status).toBe(416);
+    expect(missing.headers.get("content-range")).toBe(`bytes */${length}`);
+    expect(stale.status).toBe(412);
+    for (const failure of [missing, stale]) {
+      expect(failure.headers.get("cache-control")).toBe("no-store");
+      expect(failure.headers.get("content-type")).toContain("application/json");
+      expect(failure.headers.get("etag")).not.toBe(etag);
+      expect(failure.headers.has("last-modified")).toBe(false);
+      expect(await failure.json()).toEqual({ message: expect.any(String) });
+    }
+  });
+
+  it("returns a plain error for an unreadable address and keeps serving", async () => {
+    const failure = await fetch(origin + "/%C3");
+    expect(failure.status).toBe(400);
+    expect(failure.headers.get("cache-control")).toBe("no-store");
+    expect(await failure.json()).toEqual({ message: "Bad request" });
+    const response = await fetch(origin + "/api/health");
+    expect(response.ok).toBe(true);
   });
 
   it("allows long caching only for content-addressed assets", async () => {
