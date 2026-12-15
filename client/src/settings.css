@@ -26,6 +26,8 @@ body:has(.meter-dialog[open]) {
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  container: modal / inline-size;
+  overflow-wrap: anywhere;
 }
 
 .dialog-title, .drawer-footer {
@@ -71,6 +73,77 @@ body:has(.meter-dialog[open]) {
   margin-bottom: 2px;
   color: var(--ink);
   font-weight: 850;
+}
+
+.room-average {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.room-average svg {
+  flex: none;
+  color: var(--teal);
+}
+
+.room-comparison {
+  border-spacing: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.room-comparison th, .room-comparison td {
+  padding: .5em .35em;
+}
+
+.room-comparison thead th {
+  font-size: .9em;
+}
+
+.room-comparison tbody th {
+  padding-left: 0;
+  text-align: left;
+}
+
+.room-comparison tbody > tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.room-comparison tr > :last-child {
+  background-color: #e4f9f3;
+  color: #075d57;
+  font-weight: 900;
+}
+
+.room-comparison thead th:last-child { border-radius: 12px 12px 0 0; }
+.room-comparison tr:last-child td:last-child { border-radius: 0 0 12px 12px; }
+
+@container modal (max-width: 20em) {
+  .dialog-title { padding-inline: 18px 12px; }
+  .dialog-title h2 { font-size: 1.32rem; }
+  .help-content { gap: 16px; padding-inline: 16px; }
+  .room-comparison th, .room-comparison td { padding-inline: .2em; }
+  .room-comparison tbody th { padding-left: 0; }
+}
+
+@container modal (max-width: 16em) {
+  .help-content > div:not(.button-row) > svg, .room-average svg { display: none; }
+  .help-content .tool-button { padding-inline: 8px; }
+  .room-comparison, .room-comparison thead, .room-comparison tbody { display: block; }
+  .room-comparison tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-comparison thead td { display: none; }
+  .room-comparison tbody th { grid-column: 1 / -1; text-align: center; }
+  .room-comparison th, .room-comparison td { padding: .25em 0; }
+  .room-comparison tr > :last-child { border-radius: 8px; }
+}
+
+@container modal (max-width: 12em) {
+  .dialog-title { align-items: flex-start; padding-inline: 14px 8px; }
+  .dialog-title h2 { font-size: 1.1rem; }
+  .help-content { font-size: .94rem; }
+  .help-content button svg { display: none; }
 }
 
 .meter-dialog.drawer {
@@ -541,6 +614,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 500px) {
+  .help-content { padding-inline: 18px; }
   .meter-dialog.drawer { border-radius: 0; }
   .settings-panel { padding-inline: 18px; }
   .settings-tabs { padding-inline: 12px; }

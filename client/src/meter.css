@@ -204,6 +204,32 @@
   font-weight: 750;
 }
 
+.calibration-progress {
+  display: block;
+  width: min(14rem, 90%);
+  height: 7px;
+  margin: 12px auto 0;
+  overflow: hidden;
+  background-color: rgb(255 255 255 / .6);
+  border-radius: 8px;
+}
+
+.calibration-progress::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background-color: currentColor;
+  border-radius: inherit;
+  transform-origin: left;
+  animation: room-check linear both;
+  animation-duration: inherit;
+}
+
+@keyframes room-check {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 .feedback-detail button {
   display: inline-flex;
   align-items: center;

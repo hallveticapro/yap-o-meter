@@ -9,7 +9,7 @@ import { useMicrophone } from "@/hooks/use-microphone";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { useSoundCues } from "@/hooks/use-sound-cues";
 import {
-  ALERT_RESET_MARGIN, DEFAULT_SETTINGS, applyPreset, sanitizeRoomProfiles, sanitizeSettings,
+  ALERT_RESET_MARGIN, CALIBRATION_SECONDS, DEFAULT_SETTINGS, applyPreset, sanitizeRoomProfiles, sanitizeSettings,
   type CalibrationSuggestion, type RoomProfile, type VoiceMeterSettings,
 } from "@/lib/voice-meter-settings";
 
@@ -132,13 +132,29 @@ export default function VoiceMeter() {
         <Dialog title={review === "interrupted" ? "Calibration paused" : tooLoud ? "Check microphone level" : "Room check complete"} onClose={() => setReview(null)}>
           <div className="help-content">
             {review === "interrupted" ? (
-              <p>The meter needs three uninterrupted seconds in a quiet room. Your settings haven’t changed.</p>
+              <p>The meter needs {CALIBRATION_SECONDS} uninterrupted seconds in a quiet room. Your settings haven’t changed.</p>
             ) : tooLoud ? (
               <p>The input stayed too loud to set a useful limit. Find a quiet moment or turn down your device’s microphone input, then try again.</p>
             ) : (
               <>
-                <p><Mic /> The room averaged <strong>{review.averageNoise}%</strong>.</p>
-                <p>Try a <strong>{review.recommendedThreshold}% volume limit</strong> with microphone sensitivity <strong>{review.recommendedSensitivity} / 10</strong>.</p>
+                <p className="room-average"><Mic /> <span>Average room level <strong>{review.averageNoise}%</strong></span></p>
+                <table className="room-comparison" aria-label="Calibration suggestion">
+                  <thead>
+                    <tr><td /><th scope="col">Now</th><th scope="col">New</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Volume limit</th>
+                      <td>{settings.threshold}%</td>
+                      <td>{review.recommendedThreshold}%</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Sensitivity</th>
+                      <td>{settings.sensitivity} / 10</td>
+                      <td>{review.recommendedSensitivity} / 10</td>
+                    </tr>
+                  </tbody>
+                </table>
               </>
             )}
             <div className="button-row">

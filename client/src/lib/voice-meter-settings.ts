@@ -23,6 +23,7 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 export const MAX_ROOM_PROFILES = 12;
 export const MAX_PROFILE_NAME_LENGTH = 80;
 export const ALERT_RESET_MARGIN = 4;
+export const CALIBRATION_SECONDS = 3;
 const MAX_CALIBRATED_LIMIT = 88;
 
 export type ClassroomPresetId =

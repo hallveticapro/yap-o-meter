@@ -4,7 +4,7 @@ import {
   Palette, Play, ScanLine, Settings2, Square, UsersRound, Volume2, VolumeX,
 } from "lucide-react";
 import {
-  CLASSROOM_PRESETS, THEMES,
+  CALIBRATION_SECONDS, CLASSROOM_PRESETS, THEMES,
   type ClassroomPreset, type RoomProfile, type VoiceMeterSettings,
 } from "@/lib/voice-meter-settings";
 import { ALERT_NAMES } from "@/lib/alert-player";
@@ -202,7 +202,7 @@ export default function SettingsSidebar({
                 <ScanLine /> Calibrate room
               </button>
               <p>{canCalibrate
-                ? "Listen for 3 seconds in a quiet room, then review the suggested limit."
+                ? `Listen for ${CALIBRATION_SECONDS} seconds in a quiet room, then review the suggested limit and sensitivity.`
                 : "Start the microphone and resume visuals to calibrate."}</p>
             </section>
             <section className="panel-section">

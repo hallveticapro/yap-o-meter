@@ -99,6 +99,26 @@ async function checkSharedRooms(page: Page, origin: string) {
   }
 }
 
+async function checkEnlargedDialog(page: Page) {
+  const original = page.viewportSize()!;
+  await page.setViewportSize({ width: 280, height: 653 });
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const fits = await dialog.evaluate(async (element) => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = "200%";
+    await document.fonts.ready;
+    const body = element.querySelector(".dialog-body")!;
+    const close = element.querySelector("button")!.getBoundingClientRect();
+    const visible = body.scrollWidth <= body.clientWidth + 1 && close.left >= 0 && close.right <= innerWidth;
+    root.style.fontSize = previous;
+    return visible;
+  });
+  await page.setViewportSize(original);
+  assert.ok(fits, "The dialog and its close control must fit a narrow phone at 200% text size");
+}
+
 async function checkEnlargedControls(page: Page) {
   await page.setViewportSize({ width: 280, height: 653 });
   await page.evaluate(async () => {
@@ -180,6 +200,8 @@ async function checkPage(page: Page, origin: string) {
   await checkAccessibility(page, "Start");
   await button("How it works").focus();
   await button("How it works").click();
+  await checkAccessibility(page, "How it works");
+  await checkEnlargedDialog(page);
   await page.keyboard.press("Escape");
   assert.ok(await button("How it works").evaluate((el) => document.activeElement === el));
 
@@ -310,16 +332,31 @@ async function checkPage(page: Page, origin: string) {
   await page.getByText("The microphone is still on.").waitFor();
   assert.equal(await page.evaluate(() => window.meterTest.stream?.getTracks()[0].readyState), "live");
   await button("Resume visuals").click();
+  const storedSettings = () => page.evaluate(() => JSON.parse(localStorage.getItem("voice-meter-settings")!));
+  const beforeCalibration = await storedSettings();
   await setLevel(300);
   await button("Calibrate room").click();
   await page.getByText("Check microphone level").waitFor();
   assert.ok(await button("Apply").isHidden());
+  assert.deepEqual(await storedSettings(), beforeCalibration);
   await setLevel(36);
   await button("Try again").click();
+  await page.getByText(/Keep the room quiet/).waitFor();
+  const comparison = page.getByRole("table", { name: "Calibration suggestion" });
+  await comparison.waitFor();
+  const thresholds = await comparison.getByRole("row", { name: /Volume limit/ }).getByRole("cell").allTextContents();
+  const gains = await comparison.getByRole("row", { name: /Sensitivity/ }).getByRole("cell").allTextContents();
+  assert.equal(thresholds[0], `${beforeCalibration.threshold}%`);
+  assert.equal(gains[0], `${beforeCalibration.sensitivity} / 10`);
+  assert.deepEqual(await storedSettings(), beforeCalibration);
+  await checkAccessibility(page, "Calibration");
+  await checkEnlargedDialog(page);
   await button("Apply").click();
   await focused(page.getByText("Mic on", { exact: true }));
-  const limit = await page.evaluate(() => JSON.parse(localStorage.getItem("voice-meter-settings")!).threshold);
-  assert.ok(limit >= 59 && limit <= 63);
+  const nextSettings = await storedSettings();
+  assert.ok(nextSettings.threshold >= 59 && nextSettings.threshold <= 63);
+  assert.equal(thresholds[1], `${nextSettings.threshold}%`);
+  assert.equal(gains[1], `${nextSettings.sensitivity} / 10`);
   const previous = await cues();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("canvas").waitFor({ state: "detached" });
@@ -334,7 +371,7 @@ async function checkPage(page: Page, origin: string) {
   const limitSlider = page.getByRole("slider", { name: "Volume limit" });
   await limitSlider.press("End");
   assert.match(await roomLevel.getAttribute("aria-valuetext") ?? "", /within the limit/i);
-  await limitSlider.fill(String(limit));
+  await limitSlider.fill(String(nextSettings.threshold));
   await checkAccessibility(page, "Live volume settings");
   await page.waitForTimeout(1000);
   assert.equal(await cues(), previous);

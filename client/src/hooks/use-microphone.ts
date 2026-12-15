@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { averageMagnitude, calculateVolumeLevel, magnitudeGain } from "@/lib/audio-level";
 import { audioContextConstructor, startAudio } from "@/lib/audio-startup";
 import {
+  CALIBRATION_SECONDS,
   type CalibrationSuggestion,
   recommendCalibrationSettings,
 } from "@/lib/voice-meter-settings";
@@ -331,7 +332,7 @@ export function useMicrophone(sensitivity: number = 5, threshold: number = 70) {
           resolve(recommendCalibrationSettings(
             calibration.totalLevel / calibration.count, settings, calibration.totalMagnitude / calibration.count,
           ));
-        }, 3000),
+        }, CALIBRATION_SECONDS * 1000),
       };
       session.calibration = calibration;
     });

@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useDisplayMode } from "@/hooks/use-display-mode";
 import { useMeterFeedback } from "@/hooks/use-meter-feedback";
-import { CLASSROOM_PRESETS, type VoiceMeterSettings } from "@/lib/voice-meter-settings";
+import { CALIBRATION_SECONDS, CLASSROOM_PRESETS, type VoiceMeterSettings } from "@/lib/voice-meter-settings";
 import Brand from "./brand";
 import CanvasVisualizer from "./canvas-visualizer";
 
@@ -28,19 +28,22 @@ interface StatusPanelProps {
 }
 
 const VolumeHistory = memo(function VolumeHistory({ values }: { values: number[] }) {
+  const latest = values.at(-1);
+  const height = (value: number) => 40 - value * 0.36;
   const description = values.length
     ? `Recent classroom volume ranged from ${Math.min(...values)}% to ${Math.max(...values)}% over ${values.length} active ${values.length === 1 ? "second" : "seconds"}.`
     : "Waiting for the first classroom volume reading.";
   const points = values.map((value, index) =>
-    `${(60 - values.length + index) * 3 + 1},${38 - value * 0.36}`,
+    `${(60 - values.length + index) * 3 + 4},${height(value)}`,
   ).join(" ");
   return (
     <div className="history">
       <ChartNoAxesCombined />
       <span>Last minute</span>
-      <svg viewBox="0 0 180 40" role="img" aria-label={description}>
-        <path d="M0 38H180M0 20H180M0 2H180" stroke="currentColor" opacity=".16" />
+      <svg viewBox="0 0 185 44" role="img" aria-label={description}>
+        <path d="M4 40H181M4 22H181M4 4H181" stroke="currentColor" opacity=".2" />
         <polyline points={points} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
+        {latest !== undefined && <circle cx="181" cy={height(latest)} r="3.5" fill="currentColor" />}
       </svg>
     </div>
   );
@@ -112,7 +115,14 @@ export default function StatusPanel({
           )}
         </div>
         {paused && <p>{demo ? "Resume to continue the demo." : "The microphone is still on."}</p>}
-        {calibrating && <p>Keep the room quiet for 3 seconds.</p>}
+        {calibrating && (
+          <p>
+            Keep the room quiet for {CALIBRATION_SECONDS} seconds.
+            {!reducedMotion && (
+              <span className="calibration-progress" aria-hidden="true" style={{ animationDuration: `${CALIBRATION_SECONDS}s` }} />
+            )}
+          </p>
+        )}
         {!hideMeter && (
           <div className="feedback-detail">
             {displayMode ? (
